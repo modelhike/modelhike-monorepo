@@ -129,9 +129,9 @@ The package locks that depend on sibling Git repositories contain commit hashes,
 - Blueprints: [`modelhike-blueprints` README](https://github.com/modelhike/modelhike-blueprints/blob/main/README.md)
 - CLI: [`modelhike-cli` README](https://github.com/modelhike/modelhike-cli/blob/main/README.md)
 - Regex builder: [`regex_builder` README](https://github.com/modelhike/regex_builder/blob/main/README.md)
-- Security policy: [`SECURITY.md`](SECURITY.md)
-- Contribution guide: [`CONTRIBUTING.md`](CONTRIBUTING.md)
-- Code of conduct: [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
+- Security policy: [`SECURITY.md`](.github/SECURITY.md)
+- Contribution guide: [`CONTRIBUTING.md`](.github/CONTRIBUTING.md)
+- Code of conduct: [`CODE_OF_CONDUCT.md`](.github/CODE_OF_CONDUCT.md)
 - Credits and third-party attribution: [`CREDITS.md`](CREDITS.md)
 
 ## License

@@ -42,9 +42,9 @@ Read the package-local `AGENTS.md` before editing a package:
 
 Package-local generated assets are contractual:
 
-- `src/modelhike/embedding/*` comes from `src/modelhike/dsl/*.dsl.md` through `blood run modelhike.embedding.main`.
+- `src/modelhike/src/embedding/*` comes from `src/modelhike/dsl/*.dsl.md` through `blood run modelhike.embedding.main`.
 - `src/modelhike-blueprints/embedded/*` and `official_finder.blood` come from `src/modelhike-blueprints/resources/blueprints/` through `blood run modelhike_blueprints.embedding.main`.
-- `src/modelhike-cli/wasm_playground/*embedded*.blood` comes from the `modelhike` web assets, verification fixtures, and a built WASM artifact through `blood run modelhike_cli.embedding.main` with `MODELHIKE_PLAYGROUND_WASM` set.
+- `src/modelhike-cli/src/wasm_playground/*embedded*.blood` comes from the `modelhike` web assets, verification fixtures, and a built WASM artifact through `blood run modelhike_cli.embedding.main` with `MODELHIKE_PLAYGROUND_WASM` set.
 
 When running those generators inside this workspace, use the overlay or invoke them in a workspace-aware shell so local sibling dependencies resolve.
 

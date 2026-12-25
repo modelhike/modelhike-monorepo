@@ -4,10 +4,10 @@ Thank you for helping improve ModelHike.
 
 This repository is the integration monorepo for the canonical package repositories under `src/`. Package-specific contribution rules live in each package repository:
 
-- [`regex_builder` contributing guide](https://github.com/modelhike/regex_builder/blob/main/CONTRIBUTING.md)
-- [`modelhike` contributing guide](https://github.com/modelhike/modelhike/blob/main/CONTRIBUTING.md)
-- [`modelhike-blueprints` contributing guide](https://github.com/modelhike/modelhike-blueprints/blob/main/CONTRIBUTING.md)
-- [`modelhike-cli` contributing guide](https://github.com/modelhike/modelhike-cli/blob/main/CONTRIBUTING.md)
+- [`regex_builder` contributing guide](https://github.com/modelhike/regex_builder/blob/main/.github/CONTRIBUTING.md)
+- [`modelhike` contributing guide](https://github.com/modelhike/modelhike/blob/main/.github/CONTRIBUTING.md)
+- [`modelhike-blueprints` contributing guide](https://github.com/modelhike/modelhike-blueprints/blob/main/.github/CONTRIBUTING.md)
+- [`modelhike-cli` contributing guide](https://github.com/modelhike/modelhike-cli/blob/main/.github/CONTRIBUTING.md)
 
 ## Workspace development
 
