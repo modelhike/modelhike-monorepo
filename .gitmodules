@@ -1,0 +1,16 @@
+[submodule "src/regex_builder"]
+	path = src/regex_builder
+	url = ../regex_builder.git
+	branch = main
+[submodule "src/modelhike"]
+	path = src/modelhike
+	url = ../modelhike.git
+	branch = main
+[submodule "src/modelhike-blueprints"]
+	path = src/modelhike-blueprints
+	url = ../modelhike-blueprints.git
+	branch = main
+[submodule "src/modelhike-cli"]
+	path = src/modelhike-cli
+	url = ../modelhike-cli.git
+	branch = main
