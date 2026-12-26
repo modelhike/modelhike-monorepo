@@ -5,7 +5,7 @@ import { Search } from './search';
 function NavigationLinks({ pages, page }) {
   return (
     <ul>
-      {pages.map(({ href, title }) => {
+      {pages.filter(({ showInSidebar }) => showInSidebar !== false).map(({ href, title }) => {
         const current = page.href === href ? 'page' : undefined;
         const withinSection = href === '/reference/dsl/' && page.href.startsWith(href);
         return (
@@ -92,10 +92,13 @@ export function Document({ page, headings, tree, source, markdown }) {
       </header>
       <div class={`site-grid${isHome || page.wide ? ' wide-grid' : ''}`}>
         <aside class="desktop-nav"><Navigation page={page} activeGroup={group} /></aside>
-        <details class="mobile-nav">
-          <summary>Browse documentation</summary>
-          <Navigation page={page} activeGroup={group} />
-        </details>
+        <div class="mobile-navigation">
+          <details class="mobile-nav">
+            <summary>Browse documentation</summary>
+            <Navigation page={page} activeGroup={group} />
+          </details>
+          <a class="mobile-lab-link" href="/model-lab/" aria-current={page.href === '/model-lab/' ? 'page' : undefined}>Try the model lab</a>
+        </div>
         <main id="main" class={isHome ? 'home-content' : 'doc-content'} tabIndex={-1}>
           {!isHome && <p class="breadcrumb">
             <a href="/">Docs</a><span aria-hidden="true">/</span>

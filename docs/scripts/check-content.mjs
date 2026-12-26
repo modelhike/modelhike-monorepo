@@ -1,10 +1,22 @@
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { readPage } from '../lib/content.mjs';
 import { pages } from '../lib/pages.mjs';
 
 const documents = new Map(pages.map((page) => [page.href, readPage(page)]));
 const issues = [];
 if (documents.size !== pages.length) issues.push('Duplicate documentation route');
+
+const helpdesk = readFileSync(new URL('../public/examples/helpdesk.modelhike', import.meta.url));
+for (const path of [
+  'src/modelhike/devtester/examples/helpdesk.modelhike',
+  'src/modelhike-cli/examples/helpdesk/helpdesk.modelhike',
+  'src/modelhike-blueprints/examples/helpdesk/helpdesk.modelhike',
+]) {
+  const copy = new URL(`../../${path}`, import.meta.url);
+  if (!statSync(copy, { throwIfNoEntry: false })?.isFile() || !helpdesk.equals(readFileSync(copy))) {
+    issues.push(`${path}: expected an exact copy of docs/public/examples/helpdesk.modelhike`);
+  }
+}
 
 for (const { page, headings, links, issues: contentIssues } of documents.values()) {
   issues.push(...contentIssues.map((issue) => `${page.source}: ${issue}`));

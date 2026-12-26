@@ -117,7 +117,7 @@ button { cursor: pointer; }
   padding: 28px 12px 36px 0;
   border-right: 1px solid var(--line);
 }
-.mobile-nav { display: none; }
+.mobile-navigation { display: none; }
 .nav-group + .nav-group { margin-top: 18px; }
 .nav-group p {
   margin: 0 0 6px;
@@ -451,9 +451,12 @@ article th { background: var(--warm-surface); color: var(--ink); }
   .masthead-inner { grid-template-columns: 1fr auto; gap: 10px; }
   .github-link, .brand-docs, .search-trigger kbd, .desktop-nav { display: none; }
   .site-grid, .wide-grid { display: block; }
-  .mobile-nav { display: block; border-bottom: 1px solid var(--line); }
+  .mobile-navigation { display: flex; align-items: flex-start; gap: 12px; border-bottom: 1px solid var(--line); }
+  .mobile-nav { flex: 1; min-width: 0; }
   .mobile-nav summary { cursor: pointer; padding: 10px 0; font-size: 13px; font-weight: 650; color: var(--ink-soft); }
   .mobile-nav nav { max-height: 54dvh; overflow: auto; padding: 8px 0 14px; }
+  .mobile-lab-link { padding: 10px 0; font-size: 13px; font-weight: 650; color: var(--ink-soft); }
+  .mobile-nav[open] + .mobile-lab-link { display: none; }
   .home-content, .doc-content { padding-top: 21px; }
   .card-grid { grid-template-columns: 1fr; }
   .hero { --hero-inset: 20px; gap: 23px; }

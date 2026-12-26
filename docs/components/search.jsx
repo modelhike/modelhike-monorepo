@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-j
 
 const suggestions = [
   { title: 'Try the model lab', href: '/model-lab/' },
-  { title: 'Generate the HelpDesk frontend', href: '/quickstart/' },
+  { title: 'Quickstart', href: '/quickstart/' },
   { title: 'CLI commands', href: '/reference/cli/' },
   { title: 'DSL specifications', href: '/reference/dsl/' },
 ];

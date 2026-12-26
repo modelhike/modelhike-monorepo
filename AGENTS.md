@@ -44,7 +44,7 @@ Package-local generated assets are contractual:
 
 - `src/modelhike/embedding/*` comes from `src/modelhike/dsl/*.dsl.md` through `blood run modelhike.embedding.main`.
 - `src/modelhike-blueprints/embedded/*` and `official_finder.blood` come from `src/modelhike-blueprints/resources/blueprints/` through `blood run modelhike_blueprints.embedding.main`.
-- `src/modelhike-cli/wasm_playground/*embedded*.blood` comes from the `modelhike` web assets, verification fixtures, and a built WASM artifact through `blood run modelhike_cli.embedding.main` with `MODELHIKE_PLAYGROUND_WASM` set.
+- `src/modelhike-cli/src/wasm_playground/*embedded*.blood` comes from the `modelhike` web assets, verification fixtures, and a built WASM artifact through `blood run modelhike_cli.embedding.main` with `MODELHIKE_PLAYGROUND_WASM` set.
 
 When running those generators inside this workspace, use the overlay or invoke them in a workspace-aware shell so local sibling dependencies resolve.
 
@@ -67,6 +67,8 @@ Use package-local gates for package-focused changes. If a package's `package.loc
 Use Bun 1.5 or later. From `docs/`, run `bun install --frozen-lockfile`, then `bun run build` to validate content and export the static site to `docs/out/`. Use `bun run dev` for local preview. Keep `.build/`, `node_modules/`, and the static export out of Git.
 
 After building the CLI, run `bun --cwd docs run smoke` to check the three HelpDesk targets against the shared model at `docs/public/examples/helpdesk.modelhike`. Add `-- --build-apps` to install and compile the generated React and NestJS projects.
+
+Keep the core devtester example at `src/modelhike/devtester/examples/helpdesk.modelhike` and the `examples/helpdesk/helpdesk.modelhike` copies in `modelhike-cli` and `modelhike-blueprints` byte-identical to the docs example. The docs content check verifies these copies so each package can run its example from its own checkout.
 
 Run `bun --cwd docs run smoke:model` after changing the modeling tutorial. The check reads its Markdoc code blocks and runs them through the CLI.
 

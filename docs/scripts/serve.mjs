@@ -34,7 +34,9 @@ const server = Bun.serve({
     const file = url.pathname.endsWith('/') ? entry : Bun.file(path);
     if (await file.exists()) {
       const type = path.endsWith('.md') ? 'text/markdown; charset=utf-8' : file.type;
-      return new Response(head ? null : file, { headers: { 'Content-Type': type } });
+      return new Response(head ? null : file, {
+        headers: { 'Content-Type': type, 'Cache-Control': 'no-store' },
+      });
     }
     return new Response(head ? null : notFound, { status: 404, headers: { 'Content-Type': notFound.type } });
   },

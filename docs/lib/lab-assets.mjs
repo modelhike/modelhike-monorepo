@@ -9,7 +9,7 @@ export function readLabWorker() {
 }
 
 export function readLabWasm() {
-  const embedded = readFileSync(resolve(root, 'src/modelhike-cli/wasm_playground/wasm_assets_embedded.blood'), 'utf8');
+  const embedded = readFileSync(resolve(root, 'src/modelhike-cli/src/wasm_playground/wasm_assets_embedded.blood'), 'utf8');
   const chunks = Array.from(embedded.matchAll(/^\s+out\.push_str\("([A-Za-z0-9+/=]+)"\)$/gm), ([, chunk]) => chunk);
   const wasm = Buffer.from(chunks.join(''), 'base64');
   if (!WebAssembly.validate(wasm)) throw new Error('The embedded ModelHike playground binary is invalid.');
