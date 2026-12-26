@@ -1,12 +1,18 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import Markdoc from '@markdoc/markdoc';
 import GithubSlugger from 'github-slugger';
-import { pages } from './pages.mjs';
+import { groups, home, pages } from './pages.mjs';
 
-const root = resolve(process.cwd(), '..');
+const root = fileURLToPath(new URL('../../', import.meta.url));
 const bySource = new Map(pages.map((page) => [page.source, page]));
+const pageRoutes = new Set(pages.map(({ href }) => href));
 const repository = 'https://github.com/modelhike/';
+
+function readHelpDesk() {
+  return readFileSync(resolve(root, 'docs/public/examples/helpdesk.modelhike'), 'utf8');
+}
 
 const schema = {
   nodes: {
@@ -30,8 +36,12 @@ const schema = {
   tags: {
     'helpdesk-model': {
       transform() {
-        const source = readFileSync(resolve(root, 'docs/public/examples/helpdesk.modelhike'), 'utf8');
-        return new Markdoc.Tag('CodeBlock', { 'data-language': 'modelhike' }, [source]);
+        return new Markdoc.Tag('CodeBlock', { 'data-language': 'modelhike' }, [readHelpDesk()]);
+      },
+    },
+    'model-lab': {
+      transform() {
+        return new Markdoc.Tag('ModelLab', { initialSource: readHelpDesk() });
       },
     },
     callout: {
@@ -139,6 +149,58 @@ export function searchIndex() {
     ...section,
     page: page.title,
   })));
+}
+
+export function markdownHref(href) {
+  return `${href}index.md`;
+}
+
+export function toMarkdown(page) {
+  const ast = Markdoc.parse(readFileSync(resolve(root, page.source), 'utf8'));
+  const blocks = (source) => Markdoc.parse(source).children;
+
+  function agentHref(href) {
+    const target = docsLink(href, page);
+    const [path, fragment] = target.split('#', 2);
+    return pageRoutes.has(path) ? `${markdownHref(path)}${fragment === undefined ? '' : `#${fragment}`}` : target;
+  }
+
+  function unwrap(node) {
+    node.children = node.children.flatMap(unwrap);
+    if (node.type === 'link') node.attributes.href = agentHref(node.attributes.href);
+    if (node.type !== 'tag') return node;
+
+    const { title, highlight, description, href } = node.attributes;
+    switch (node.tag) {
+      case 'hero':
+        return [...blocks(`# ${title} ${highlight}\n\n${description}`), ...node.children];
+      case 'callout':
+        return [...blocks(`**${title}**`), ...node.children];
+      case 'card':
+        return [...blocks(`[${title}](${agentHref(href)})`), ...node.children];
+      case 'helpdesk-model':
+        return blocks(`\`\`\`modelhike\n${readHelpDesk().trimEnd()}\n\`\`\``);
+      case 'model-lab':
+        return blocks('Edit the [HelpDesk source](/examples/helpdesk.modelhike) and run it in the [browser model lab](/model-lab/). Choose a preset or edit the model, then select **Run checks** to see the evidence.');
+      default:
+        return node.children;
+    }
+  }
+
+  return Markdoc.format(unwrap(ast));
+}
+
+export function agentIndex() {
+  const link = (page) => `- [${page.title}](${markdownHref(page.href)})${page.description ? `: ${page.description}` : ''}`;
+  const grouped = new Set(groups.flatMap((group) => group.pages));
+  return [
+    '# ModelHike',
+    '> ModelHike validates plain-text software models, generates code from blueprints, and verifies bounded model behavior.',
+    `${link(home)}\n- [Complete HelpDesk model](/examples/helpdesk.modelhike): The runnable model used throughout the guides.`,
+    ...groups.map((group) => `## ${group.title}\n\n${group.pages.map(link).join('\n')}`),
+    `## DSL specifications\n\n${pages.filter((page) => page !== home && !grouped.has(page)).map(link).join('\n')}`,
+    '',
+  ].join('\n\n');
 }
 
 export function sourceHref(page) {

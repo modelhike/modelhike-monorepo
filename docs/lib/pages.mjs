@@ -22,8 +22,10 @@ export const groups = [
     title: 'Get started',
     pages: [
       guide('guides/model', 'Write your first model', 'Start with a blank file, define entities and relationships, and generate your first code.'),
+      { ...guide('model-lab', 'Try the model lab', 'Edit HelpDesk, run the actual ModelHike engine, and inspect diagnostics and verification evidence in your browser.'), wide: true },
       guide('guides/helpdesk-example', 'Complete HelpDesk example', 'Copy one model, run the generated REST API, and verify the same model in the playground.'),
       guide('playground', 'Open HelpDesk in the playground', 'Load the HelpDesk model and explore its behavior in the offline browser playground.'),
+      guide('windows', 'Windows setup', 'Set up Blood and the ModelHike workspace on Windows.'),
     ],
   },
   {
@@ -39,6 +41,7 @@ export const groups = [
     pages: [
       guide('quickstart', 'Generate the HelpDesk frontend', 'Build the ModelHike CLI and turn the HelpDesk model into a running React scaffold.'),
       guide('guides/generate', 'Generate and inspect files', 'Choose a blueprint, preview the output, and generate files when ready.'),
+      guide('guides/review-model-changes', 'Review model changes', 'Find affected references, compare generated files, and set a validation gate in CI.'),
       guide('guides/nestjs', 'Run the HelpDesk REST API', 'Generate the HelpDesk NestJS service and send REST requests against local MongoDB.'),
       guide('guides/springboot', 'Run the HelpDesk GraphQL API', 'Generate and build the HelpDesk GraphQL service and send requests against local MongoDB.'),
       guide('troubleshooting', 'Troubleshooting', 'Resolve common build, generation, and frontend startup issues.'),

@@ -1,23 +1,23 @@
-import React from 'react';
-import Markdoc from '@markdoc/markdoc';
+import { Dynamic } from 'solid-js/web';
 import { CopyButton } from './copy-button';
+import { ModelLab } from './model-lab';
 
 function Heading({ level, id, children }) {
-  const Element = `h${level}`;
+  const element = `h${level}`;
   return (
-    <Element id={id}>
+    <Dynamic component={element} id={id}>
       {level > 1 ? (
-        <a className="heading-link" href={`#${id}`}>{children}<span aria-hidden="true">#</span></a>
+        <a class="heading-link" href={`#${id}`}>{children}<span aria-hidden="true">#</span></a>
       ) : children}
-    </Element>
+    </Dynamic>
   );
 }
 
 function CodeBlock({ children, 'data-language': language }) {
-  const code = React.Children.toArray(children).join('');
+  const code = [children].flat(Infinity).join('');
   return (
-    <div className="code-block">
-      <div className="code-bar">
+    <div class="code-block">
+      <div class="code-bar">
         <span>{({ sh: 'Shell', bash: 'Shell', text: 'Output', json: 'JSON', blood: 'Blood', modelhike: 'ModelHike', ts: 'TypeScript' })[language] || language || 'Code'}</span>
         <CopyButton code={code} />
       </div>
@@ -28,7 +28,7 @@ function CodeBlock({ children, 'data-language': language }) {
 
 function Callout({ kind, title, children }) {
   return (
-    <aside className={`callout callout-${kind}`}>
+    <aside class={`callout callout-${kind}`}>
       <strong>{title}</strong>
       {children}
     </aside>
@@ -37,8 +37,8 @@ function Callout({ kind, title, children }) {
 
 function Step({ number, children }) {
   return (
-    <section className="step">
-      <span className="step-number" aria-label={`Step ${number}`}>{number}</span>
+    <section class="step">
+      <span class="step-number" aria-label={`Step ${number}`}>{number}</span>
       <div>{children}</div>
     </section>
   );
@@ -46,13 +46,13 @@ function Step({ number, children }) {
 
 function Hero({ title, highlight, description, children }) {
   return (
-    <section className="hero">
-      <div className="hero-copy">
+    <section class="hero">
+      <div class="hero-copy">
         <h1>{title} <span>{highlight}</span></h1>
         <p>{description}</p>
-        <div className="hero-actions">
-          <a className="primary-link" href="/guides/model/">Write your first model <span aria-hidden="true">→</span></a>
-          <a className="secondary-link" href="/guides/helpdesk-example/">See the complete example</a>
+        <div class="hero-actions">
+          <a class="primary-link" href="/guides/model/">Write your first model <span aria-hidden="true">→</span></a>
+          <a class="secondary-link" href="/model-lab/">Try the model lab</a>
         </div>
       </div>
       {children}
@@ -62,24 +62,24 @@ function Hero({ title, highlight, description, children }) {
 
 function HeroExample({ children }) {
   return (
-    <figure className="hero-example">
-      <figcaption className="example-title">HelpDesk <span aria-hidden="true">→</span> Requester.ts</figcaption>
+    <figure class="hero-example">
+      <figcaption class="example-title">HelpDesk <span aria-hidden="true">→</span> Requester.ts</figcaption>
       {children}
     </figure>
   );
 }
 
 function CardGrid({ children }) {
-  return <div className="card-grid">{children}</div>;
+  return <div class="card-grid">{children}</div>;
 }
 
 function LearningPath({ children }) {
-  return <nav className="learning-path" aria-label="HelpDesk learning path">{children}</nav>;
+  return <nav class="learning-path" aria-label="HelpDesk learning path">{children}</nav>;
 }
 
 function Card({ title, href, children }) {
   return (
-    <a className="task-card" href={href}>
+    <a class="task-card" href={href}>
       <strong>{title}<span aria-hidden="true">↗</span></strong>
       {children}
     </a>
@@ -87,11 +87,19 @@ function Card({ title, href, children }) {
 }
 
 function Table({ children }) {
-  return <div className="table-wrap" tabIndex={0} role="region" aria-label="Reference table"><table>{children}</table></div>;
+  return <div class="table-wrap" tabIndex={0} role="region" aria-label="Reference table"><table>{children}</table></div>;
+}
+
+const components = { Heading, CodeBlock, Callout, Step, Hero, HeroExample, CardGrid, Card, LearningPath, DocTable: Table, ModelLab };
+
+function renderNode(node) {
+  if (Array.isArray(node)) return node.map(renderNode);
+  if (node?.$$mdtype !== 'Tag') return node;
+  return <Dynamic component={components[node.name] || node.name} {...node.attributes}>
+    {node.name === 'CodeBlock' ? node.children : renderNode(node.children)}
+  </Dynamic>;
 }
 
 export function MarkdocContent({ tree }) {
-  return Markdoc.renderers.react(tree, React, {
-    components: { Heading, CodeBlock, Callout, Step, Hero, HeroExample, CardGrid, Card, LearningPath, DocTable: Table },
-  });
+  return renderNode(tree);
 }

@@ -1,6 +1,6 @@
 # Run the complete HelpDesk example
 
-Start with a single complete model, generate a NestJS service, and create and retrieve a ticket linked to a real requester. The same source file includes the lifecycle and urgency rule you can verify in the playground.
+Start with a single complete model, generate a NestJS service, and create and retrieve a ticket linked to a real requester. [Try the model lab](/model-lab/) to run the same model’s lifecycle and urgency checks directly in your browser.
 
 ## Copy the complete model
 
@@ -10,7 +10,7 @@ The repository includes the [complete model](/examples/helpdesk.modelhike) at `d
 
 ## Generate and build the API
 
-[Build the ModelHike CLI](/quickstart/#get-the-repository-and-build-modelhike) and make sure Node.js 22 or later, npm, and MongoDB are available. Run from the repository root:
+On Windows, start with [Windows setup](/windows/). [Build the ModelHike CLI](/quickstart/#get-the-repository-and-build-modelhike) and make sure [Bun 1.5 or later](https://bun.sh/docs/installation) and MongoDB are available. Run from the repository root:
 
 ```sh
 bin/modelhike validate --input docs/public/examples/helpdesk.modelhike
@@ -18,8 +18,8 @@ bin/modelhike generate --input docs/public/examples/helpdesk.modelhike \
   --container HelpDesk --blueprint api-nestjs-monorepo \
   --output out/helpdesk-api
 cd out/helpdesk-api/HelpDesk
-npm install
-npm run build
+bun install
+bun --bun run build
 ```
 
 Validation should report `Valid: yes`. The explicit blueprint flag selects NestJS for this run. The source model's default `web-react-app` target still works for generating the frontend types. The NestJS run writes **52 files**, including request examples in `apps/support/src/ticket/requests.http`.
@@ -37,7 +37,7 @@ In the generated `HelpDesk` directory, start the service:
 
 ```sh
 PORT=4103 DATABASE_URL=mongodb://127.0.0.1:27029 \
-  DATABASE_NAME=modelhike_helpdesk_docs node dist/apps/support/main.js
+  DATABASE_NAME=modelhike_helpdesk_docs bun dist/apps/support/main.js
 ```
 
 Wait for `Nest application successfully started`. The generated service is a local scaffold that ships without authentication middleware.
@@ -56,7 +56,7 @@ The service returns `"status":"Success"`. Look up Ada's ID and use it as the `re
 ```sh
 requester_id=$(
   curl -fsS 'http://127.0.0.1:4103/api/v1/requester?page=1&limit=10' |
-  node -e 'const {data} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+  bun -e 'const {data} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
     const requester = data?.find((row) => row.email === "ada@example.com");
     if (!requester?._id) throw new Error("Requester not found");
     console.log(requester._id);'
@@ -81,7 +81,7 @@ Look in `data` for the ticket titled `Cannot access the help center`. Its `reque
 ```sh
 ticket_id=$(
   curl -fsS 'http://127.0.0.1:4103/api/v1/ticket?page=1&limit=10' |
-  node -e 'const {data} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+  bun -e 'const {data} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
     const ticket = data?.find((row) => row.title === "Cannot access the help center");
     if (!ticket?._id) throw new Error("Ticket not found");
     console.log(ticket._id);'

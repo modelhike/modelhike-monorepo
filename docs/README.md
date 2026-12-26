@@ -1,14 +1,15 @@
 # ModelHike documentation site
 
-The static site uses Next.js and Markdoc. Run these commands from the monorepo root with Node.js 22 or later.
+The static site uses SolidJS, Markdoc, and Bun. Run these commands from the monorepo root using [Bun 1.5 or later](https://bun.sh/docs/installation).
 
 ```sh
 git submodule update --init --recursive
-npm --prefix docs ci
-npm --prefix docs run dev
+cd docs
+bun install --frozen-lockfile
+bun run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). Run `npm --prefix docs run build` to validate the content and export the site to `docs/out/`. Serve that directory with a static web server at the site root.
+Open [localhost:3000](http://localhost:3000). From `docs/`, run `bun run build` to regenerate the static output in `out/`. `bun run preview` serves the existing export. Deploy `docs/out/` to a static host at the site root.
 
 ## Edit a page
 
@@ -16,15 +17,21 @@ Write cross-package guides in `content/` and register their routes in `lib/pages
 
 Pages support fenced code, tables, heading anchors, and the `callout` and `step` Markdoc tags. Give each page a clear outcome, put prerequisites before the first command, and show the expected result after commands a reader should verify.
 
-Run `npm --prefix docs run check` to validate the Markdoc schema, internal routes, and heading links without building the site.
+Run `bun --cwd docs run check` to validate the Markdoc schema, internal routes, and heading links without building the site.
+
+## AI-readable output
+
+The export includes `/llms.txt`, static HTML, and a plain Markdown version of every page at its `index.md` URL. Each page links to its Markdown version. AI tools can fetch the published files directly.
 
 ## Verify the HelpDesk examples
 
-Build the CLI first, then run `npm --prefix docs run smoke` from the monorepo root. It validates the same HelpDesk model used throughout the site and compares the generated output byte for byte with the dry run for all three blueprints. It uses `bin/modelhike` by default. Set `MODELHIKE_CLI` to test another binary.
+Build the CLI first, then run `bun --cwd docs run smoke` from the monorepo root. It validates the same HelpDesk model used throughout the site and compares the generated output byte for byte with the dry run for all three blueprints. It uses `bin/modelhike` by default. Set `MODELHIKE_CLI` to test another binary.
 
-Run `npm --prefix docs run smoke -- --build-node` to install dependencies and build the generated React and NestJS projects in the temporary workspace as well. The Spring Boot guide has the separate Java build command.
+Run `bun --cwd docs run smoke -- --build-apps` to install dependencies and build the generated React and NestJS projects in the temporary workspace as well. The Spring Boot guide has the separate Java build command.
 
-Run `npm --prefix docs run smoke:model` to validate the HelpDesk tutorial directly from its code blocks and compare the published TypeScript examples with generated files. The check also exercises the illustrated REST operations, reference diagnostic, and workflow model edits.
+Run `bun --cwd docs run smoke:model` to validate the HelpDesk tutorial directly from its code blocks and compare the published TypeScript examples with generated files. The check also exercises the illustrated REST operations, reference diagnostic, and workflow model edits.
+
+The model lab serves the canonical playground worker and WASM binary from the package submodules at build time. The static export serves both files from `lab-assets/`. The browser runs model checks locally in the worker. Run `bun --cwd docs run smoke:lab` to verify its four evidence paths against the embedded engine.
 
 ## Visual theme
 

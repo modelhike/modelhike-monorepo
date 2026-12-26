@@ -4,9 +4,13 @@ Generate and run a React scaffold from the [same HelpDesk model](/examples/helpd
 
 ## Prerequisites
 
-- Blood **0.0.22** and Clang **16 or newer**. Use the [pinned Blood release](https://github.com/anomalyco/blood/releases/tag/v0.0.22).
-- macOS 15 or later on arm64, Linux x86-64-v3, or Linux arm64.
-- Node.js 22 or later and npm for the generated frontend.
+- Blood **0.0.22** and Clang **16 or newer**. Get the build for your platform from the [pinned Blood release](https://github.com/anomalyco/blood/releases/tag/v0.0.22).
+- A POSIX shell for the repository commands. Follow these steps on macOS arm64, Linux x86-64-v3 or arm64, or [Windows with WSL](/windows/).
+- [Bun 1.5 or later](https://bun.sh/docs/installation) for installing and running the generated frontend.
+
+### Windows
+
+Follow [Windows setup](/windows/) to install WSL and prepare the ModelHike toolchain. The guide also covers the native Windows Blood compiler.
 
 {% step number=1 %}
 ## Get the repository and build ModelHike
@@ -55,8 +59,8 @@ The preview reports `Preview files: 12` and `Persisted: no`. Generation writes t
 
 ```sh
 cd out/helpdesk-react/HelpDesk
-npm install
-npm run dev
+bun install
+bun --bun run dev
 ```
 
 Open the local URL Vite prints, typically [http://localhost:5173/](http://localhost:5173/). The React blueprint gives the scaffold the default heading **Example App**. The HelpDesk domain types are in `src/types/Requester.ts` and `src/types/Ticket.ts`. Vite compiles the React entry point when the browser requests it.
@@ -73,8 +77,8 @@ Open the address from Vite in your browser. The generated `index.html` loads `/s
 Stop the Vite development server with Ctrl-C, then run this from the same directory:
 
 ```sh
-npm run build
-npm run preview
+bun --bun run build
+bun --bun run preview
 ```
 
 A successful build writes `dist/index.html` and bundled assets. Open the preview URL printed by Vite, typically [http://localhost:4173/](http://localhost:4173/).

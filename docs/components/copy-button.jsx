@@ -1,18 +1,18 @@
-'use client';
+import { createSignal } from 'solid-js';
 
-import { useState } from 'react';
-
-export function CopyButton({ code }) {
-  const [status, setStatus] = useState('Copy');
+export function CopyButton(props) {
+  const [feedback, setFeedback] = createSignal(null);
+  const status = () => feedback()?.code === props.code ? feedback().message : (props.label || 'Copy');
 
   async function copy() {
+    const code = props.code;
     try {
       await navigator.clipboard.writeText(code);
-      setStatus('Copied');
+      setFeedback({ code, message: 'Copied' });
     } catch {
-      setStatus('Copy unavailable');
+      setFeedback({ code, message: 'Copy unavailable' });
     }
   }
 
-  return <button className="copy-button" type="button" onClick={copy} aria-live="polite">{status}</button>;
+  return <button class="copy-button" type="button" onClick={copy} aria-live="polite">{status()}</button>;
 }

@@ -9,7 +9,8 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const cli = resolve(root, process.env.MODELHIKE_CLI || 'bin/modelhike');
 const input = ['--input', 'docs/public/examples/helpdesk.modelhike'];
 const extra = process.argv.slice(2);
-assert.ok(extra.every((arg) => arg === '--build-node'), 'Usage: smoke-examples.mjs [--build-node]');
+assert.ok(extra.every((arg) => ['--build-apps', '--build-node'].includes(arg)), 'Usage: smoke-examples.mjs [--build-apps]');
+const buildApps = extra.length > 0;
 
 function modelhike(command, ...args) {
   return JSON.parse(execFileSync(cli, [command, ...input, ...args, '--format', 'json'], {
@@ -25,14 +26,14 @@ const targets = [
     count: 12,
     entry: 'src/types/Ticket.ts',
     contains: "requester: Partial<import('./Requester').Requester>",
-    buildNode: true,
+    buildWithBun: true,
   },
   {
     blueprint: 'api-nestjs-monorepo',
     count: 52,
     entry: 'apps/support/src/ticket/requests.http',
     contains: '/api/v1/ticket',
-    buildNode: true,
+    buildWithBun: true,
   },
   {
     blueprint: 'api-springboot-monorepo',
@@ -40,7 +41,7 @@ const targets = [
     entry: 'base-services/support/resources/graphql/support.graphqls',
     contains: 'input ReferenceInput {',
     binaryFiles: new Set(['HelpDesk/gradle/wrapper/gradle-wrapper.jar']),
-    buildNode: false,
+    buildWithBun: false,
   },
 ];
 
@@ -68,9 +69,9 @@ try {
     const cwd = join(output, 'HelpDesk');
     assert.ok(readFileSync(join(cwd, target.entry), 'utf8').includes(target.contains), target.entry);
     console.log(`${target.blueprint}: ${target.count} generated files match the dry run byte for byte.`);
-    if (target.buildNode && extra.includes('--build-node')) {
-      execFileSync('npm', ['install', '--no-package-lock', '--no-audit', '--no-fund'], { cwd, stdio: 'inherit' });
-      execFileSync('npm', ['run', 'build'], { cwd, stdio: 'inherit' });
+    if (target.buildWithBun && buildApps) {
+      execFileSync(process.execPath, ['install', '--no-save'], { cwd, stdio: 'inherit' });
+      execFileSync(process.execPath, ['--bun', 'run', 'build'], { cwd, stdio: 'inherit' });
     }
   }
 } finally {

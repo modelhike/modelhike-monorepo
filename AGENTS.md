@@ -62,13 +62,15 @@ Use package-local gates for package-focused changes. If a package's `package.loc
 
 ## Documentation site
 
-`docs/` is the monorepo's Markdoc and Next.js documentation site. Cross-package guides live in `docs/content/`. Reference routes render canonical Markdown directly from the package submodules under `src/`, so update reference material in the owning package.
+`docs/` is the monorepo's Markdoc, SolidJS, and Bun documentation site. Cross-package guides live in `docs/content/`. Reference routes render canonical Markdown directly from the package submodules under `src/`, so update reference material in the owning package.
 
-Use Node.js 22 or later. Run `npm --prefix docs ci`, then `npm --prefix docs run build` to validate content and export the static site to `docs/out/`. Use `npm --prefix docs run dev` for local preview. Keep `.next/`, `node_modules/`, and the static export out of Git.
+Use Bun 1.5 or later. From `docs/`, run `bun install --frozen-lockfile`, then `bun run build` to validate content and export the static site to `docs/out/`. Use `bun run dev` for local preview. Keep `.build/`, `node_modules/`, and the static export out of Git.
 
-After building the CLI, run `npm --prefix docs run smoke` to check the three HelpDesk targets against the shared model at `docs/public/examples/helpdesk.modelhike`. Add `-- --build-node` to install and compile the generated React and NestJS projects.
+After building the CLI, run `bun --cwd docs run smoke` to check the three HelpDesk targets against the shared model at `docs/public/examples/helpdesk.modelhike`. Add `-- --build-apps` to install and compile the generated React and NestJS projects.
 
-Run `npm --prefix docs run smoke:model` after changing the modeling tutorial. The check reads its Markdoc code blocks and runs them through the CLI.
+Run `bun --cwd docs run smoke:model` after changing the modeling tutorial. The check reads its Markdoc code blocks and runs them through the CLI.
+
+Run `bun --cwd docs run smoke:lab` after changing the model lab or playground assets. The docs export serves the canonical worker and embedded WASM from `docs/out/lab-assets/`.
 
 ## Release and submodule notes
 

@@ -18,8 +18,10 @@ This repository is the integration monorepo for the canonical ModelHike packages
 
 - Blood 0.0.22
 - Clang 16 or newer
-- macOS 15+ arm64, Linux x86-64-v3, or Linux arm64
+- A POSIX shell on macOS 15+ arm64, Linux x86-64-v3, Linux arm64, or Windows with WSL for the workspace commands
 - Node.js 20 or newer for tests that execute the JavaScript conformance harness
+
+Blood 0.0.22 also ships an experimental native Windows x86-64 compiler. See the [Blood release](https://github.com/anomalyco/blood/releases/tag/v0.0.22) and the [Windows quickstart notes](docs/content/quickstart.mdoc#windows).
 
 ## Workspace layout
 

@@ -16,13 +16,13 @@ Start Vite from the generated project root, then open the printed localhost URL.
 
 ```sh
 cd out/helpdesk-react/HelpDesk
-npm install
-npm run dev
+bun install
+bun --bun run dev
 ```
 
 ## The HelpDesk production build reports TS2304
 
-If the generated `src/types/Ticket.ts` contains an undeclared `Reference`, rebuild the CLI with the current blueprint, generate into a fresh output directory, and run `npm run build` there. The generated `requester` property should use `Partial<import('./Requester').Requester>`.
+If the generated `src/types/Ticket.ts` contains an undeclared `Reference`, rebuild the CLI with the current blueprint, generate into a fresh output directory, and run `bun --bun run build` there. The generated `requester` property should use `Partial<import('./Requester').Requester>`.
 
 ## Find a model diagnostic
 

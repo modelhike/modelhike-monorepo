@@ -1,8 +1,7 @@
-'use client';
-
-import { useEffect, useRef, useState } from 'react';
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 
 const suggestions = [
+  { title: 'Try the model lab', href: '/model-lab/' },
   { title: 'Generate the HelpDesk frontend', href: '/quickstart/' },
   { title: 'CLI commands', href: '/reference/cli/' },
   { title: 'DSL specifications', href: '/reference/dsl/' },
@@ -24,21 +23,22 @@ function findMatches(index, query) {
 }
 
 export function Search() {
-  const dialog = useRef(null);
-  const trigger = useRef(null);
-  const field = useRef(null);
-  const pending = useRef(null);
-  const [index, setIndex] = useState([]);
-  const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('idle');
+  let dialog;
+  let trigger;
+  let field;
+  let pending;
+  const [index, setIndex] = createSignal([]);
+  const [query, setQuery] = createSignal('');
+  const [status, setStatus] = createSignal('idle');
+  const results = createMemo(() => findMatches(index(), query()));
 
   function openSearch() {
-    if (dialog.current.open) return;
-    dialog.current.showModal();
-    field.current.focus();
-    if (pending.current) return;
+    if (dialog.open) return;
+    dialog.showModal();
+    field.focus();
+    if (pending) return;
     setStatus('loading');
-    pending.current = fetch('/search-index.json')
+    pending = fetch('/search-index.json')
       .then((response) => {
         if (!response.ok) throw new Error('Search index could not be loaded');
         return response.json();
@@ -49,63 +49,67 @@ export function Search() {
       })
       .catch(() => {
         setStatus('error');
-        pending.current = null;
+        pending = null;
       });
   }
 
-  useEffect(() => {
+  onMount(() => {
     function shortcut(event) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        trigger.current.click();
+        openSearch();
       }
     }
     window.addEventListener('keydown', shortcut);
-    return () => window.removeEventListener('keydown', shortcut);
-  }, []);
+    onCleanup(() => window.removeEventListener('keydown', shortcut));
+  });
 
-  const results = findMatches(index, query);
+  function submit(event) {
+    event.preventDefault();
+    const first = results()[0];
+    if (first) {
+      dialog.close();
+      window.location.assign(first.href);
+    }
+  }
+
   return (
     <>
-      <button type="button" className="search-trigger" ref={trigger} onClick={openSearch}>
-        <span className="search-icon" aria-hidden="true" />
+      <button type="button" class="search-trigger" ref={trigger} onClick={openSearch}>
+        <span class="search-icon" aria-hidden="true" />
         <span>Search docs</span><kbd aria-hidden="true">⌘ / Ctrl K</kbd>
       </button>
       <dialog
-        className="search-dialog"
+        class="search-dialog"
         ref={dialog}
         aria-labelledby="search-title"
-        onClose={() => trigger.current.focus()}
+        onClose={() => trigger.focus()}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.preventDefault();
-            dialog.current.close();
+            dialog.close();
           }
         }}
       >
-        <div className="search-dialog-top">
+        <div class="search-dialog-top">
           <h2 id="search-title">Search documentation</h2>
-          <button type="button" onClick={() => dialog.current.close()} aria-label="Close search">×</button>
+          <button type="button" onClick={() => dialog.close()} aria-label="Close search">×</button>
         </div>
-        <form role="search" onSubmit={(event) => {
-          event.preventDefault();
-          if (results[0]) {
-            dialog.current.close();
-            window.location.assign(results[0].href);
-          }
-        }}>
-          <input aria-label="Search query" placeholder="Search commands, guides, and syntax…" type="search" ref={field} value={query} onChange={(event) => setQuery(event.target.value)} />
+        <form role="search" onSubmit={submit}>
+          <input aria-label="Search query" placeholder="Search commands, guides, and syntax…" type="search" ref={field} value={query()} onInput={(event) => setQuery(event.currentTarget.value)} />
         </form>
-        <div className="search-results">
-          {query.trim() && <p className="search-status" role="status">
-            {status === 'loading' ? 'Loading search…' : status === 'error' ? 'Search could not load. Reopen search to retry.' : results.length ? `${results.length} results` : 'No results found.'}
-          </p>}
+        <div class="search-results">
+          <Show when={query().trim()}>
+            <p class="search-status" role="status">
+              {status() === 'loading' ? 'Loading search…' : status() === 'error' ? 'Search could not load. Reopen search to retry.' : results().length ? `${results().length} results` : 'No results found.'}
+            </p>
+          </Show>
           <ul>
-            {results.map((result) => <li key={result.href}>
-              <a href={result.href} onClick={() => dialog.current.close()}>
+            <For each={results()}>{(result) => (
+              <li><a href={result.href} onClick={() => dialog.close()}>
                 {result.title}{result.page && result.page !== result.title && <small>{result.page}</small>}
-              </a>
-            </li>)}
+              </a></li>
+            )}</For>
           </ul>
         </div>
       </dialog>
