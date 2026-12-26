@@ -63,7 +63,6 @@ Use package-local gates for package-focused changes. If a package's `package.loc
 ## Release and submodule notes
 
 - `scripts/lock-package.sh <package>` generates and validates package locks during the release sequence. It must not produce locks containing local paths.
-- `scripts/setup-submodules.sh` registers already committed/tagged `src/<pkg>` repositories as submodules. Do not stage the nested package directories into the monorepo before running it.
 - `.gitmodules` uses relative URLs such as `../regex_builder.git` so submodule resolution follows the monorepo remote host/organization.
 - Do not commit `.blood/`, `private/`, `bin/`, `artifacts/`, `out/`, `modelhike-output/`, `.DS_Store`, or other machine-specific output.
 

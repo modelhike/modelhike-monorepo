@@ -34,11 +34,11 @@ src/
 └── modelhike-cli/
 ```
 
-The directories under `src/` are the canonical package repositories, registered in the published monorepo as Git submodules at their `v0.2.0` tags.
+The directories under `src/` are the canonical package repositories, registered in the published monorepo as Git submodules.
 
 ## Why the workspace overlay exists
 
-Package manifests use canonical Git dependency URLs, for example `github:modelhike/modelhike@v0.2.0`, so every package works standalone. Blood 0.0.22 intentionally refuses an external Git dependency when it has the same name as a local workspace member. The `scripts/workspace` helper is therefore used for monorepo development:
+Package manifests use canonical Git dependency URLs, for example `github:modelhike/modelhike@vX.Y.Z`, so every package works standalone. Blood 0.0.22 intentionally refuses an external Git dependency when it has the same name as a local workspace member. The `scripts/workspace` helper is therefore used for monorepo development:
 
 1. It backs up each member manifest.
 2. It temporarily rewrites sibling Git dependencies to local `.Path` dependencies.
@@ -86,16 +86,18 @@ See [`modelhike-cli` README](https://github.com/modelhike/modelhike-cli/blob/mai
 
 ## Using packages standalone
 
+Substitute the current release tag for `vX.Y.Z` in the examples below.
+
 `regex_builder` has no special authority requirements:
 
 ```sh
-blood pkg add github:modelhike/regex_builder@v0.2.0
+blood pkg add github:modelhike/regex_builder@vX.Y.Z
 ```
 
 `modelhike` exports the playground WASM ABI (`pg_api_version` and `pg_run`) and its host boundary uses environment, filesystem, and process capabilities, so Blood requires explicit authority approval:
 
 ```sh
-blood pkg add github:modelhike/modelhike@v0.2.0 --caps=Env,Fs,Process --allow-ffi --allow-callback pg_api_version --allow-callback pg_run
+blood pkg add github:modelhike/modelhike@vX.Y.Z --caps=Env,Fs,Process --allow-ffi --allow-callback pg_api_version --allow-callback pg_run
 ```
 
 The blueprint and CLI repositories use hyphens in their repository names but underscores in their Blood package names, and their dependency chains require root `Grant` entries. Use the complete manifest snippets in the package guides rather than copying a bare add command:
@@ -112,17 +114,17 @@ Blood has no compile-time filesystem access, so DSL schemas, blueprint resources
 
 ## Release preparation sequence
 
-The package locks that depend on sibling Git repositories contain commit hashes, so they are generated after those dependency repositories have commits and tags. The intended maintainer sequence is:
+The package locks that depend on sibling Git repositories contain commit hashes, so they are generated after those dependency repositories have commits and tags. The intended maintainer sequence, written here with `vX.Y.Z` as the release tag, is:
 
-1. Bump the package version in `src/regex_builder/package.blood`; commit, tag `src/regex_builder` as `v0.2.0`, and push `main` and the tag (or use a local `BLOOD_GIT` wrapper for pre-push verification).
-2. Point `src/modelhike`'s sibling dependency at the new tag and bump its package version; run `scripts/lock-package.sh modelhike`; commit the manifest and lock, tag as `v0.2.0`, and push before locking downstream packages.
-3. Do the same in `src/modelhike-blueprints`: update its `modelhike` dependency tag and package version, run `scripts/lock-package.sh modelhike-blueprints`, commit, tag as `v0.2.0`, and push before locking the CLI.
-4. Do the same in `src/modelhike-cli` for both sibling dependency tags; run `scripts/lock-package.sh modelhike-cli`; commit, tag as `v0.2.0`, and push.
-5. Stage the updated submodule gitlinks in this monorepo, commit, tag the monorepo as `v0.2.0`, and push `modelhike-monorepo`.
+1. Bump the package version in `src/regex_builder/package.blood`; commit, tag `src/regex_builder` as `vX.Y.Z`, and push `main` and the tag (or use a local `BLOOD_GIT` wrapper for pre-push verification).
+2. Point `src/modelhike`'s sibling dependency at the new tag and bump its package version; run `scripts/lock-package.sh modelhike`; commit the manifest and lock, tag as `vX.Y.Z`, and push before locking downstream packages.
+3. Do the same in `src/modelhike-blueprints`: update its `modelhike` dependency tag and package version, run `scripts/lock-package.sh modelhike-blueprints`, commit, tag as `vX.Y.Z`, and push before locking the CLI.
+4. Do the same in `src/modelhike-cli` for both sibling dependency tags; run `scripts/lock-package.sh modelhike-cli`; commit, tag as `vX.Y.Z`, and push.
+5. Stage the updated submodule gitlinks in this monorepo, commit, tag the monorepo as `vX.Y.Z`, and push `modelhike-monorepo`.
 
-Tag commits must contain the updated sibling dependency tags: a downstream package can only be locked after its upstream tags are pushed, and cutting a tag before committing the dependency bump leaves the tagged manifest pointing at the previous release. `scripts/setup-submodules.sh` performs the one-time initial submodule registration and is not part of per-release updates.
+Tag commits must contain the updated sibling dependency tags: a downstream package can only be locked after its upstream tags are pushed, and cutting a tag before committing the dependency bump leaves the tagged manifest pointing at the previous release.
 
-`scripts/lock-package.sh` verifies that generated locks use canonical GitHub URLs and the release tag (currently `refs/tags/v0.2.0`; update the pin in the script when the release tag changes), and rejects locks containing local paths. For pre-push verification, Blood can use a local `BLOOD_GIT` wrapper that maps the canonical GitHub URLs to local repositories while preserving the canonical mirror identity expected by Blood's anti-rewrite checks; such a wrapper is a local development tool and is intentionally not committed.
+`scripts/lock-package.sh` verifies that generated locks use canonical GitHub URLs, rejects locks containing local paths, and checks that sibling dependencies pin the `v`-prefixed tag of the package's own version field, so the script needs no per-release edits. For pre-push verification, Blood can use a local `BLOOD_GIT` wrapper that maps the canonical GitHub URLs to local repositories while preserving the canonical mirror identity expected by Blood's anti-rewrite checks; such a wrapper is a local development tool and is intentionally not committed.
 
 ## Documentation
 

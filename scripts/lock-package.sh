@@ -107,9 +107,20 @@ case "$PKG" in
         ;;
 esac
 
-if [ "$PKG" != "regex_builder" ] && ! grep -F 'ref: "refs/tags/v0.2.0"' "$LOCK" >/dev/null 2>&1; then
-    echo "lock-package: $LOCK does not pin refs/tags/v0.2.0" >&2
-    exit 1
+# Sibling dependencies are expected at the v-prefixed tag of the package's own
+# version field, matching the synchronized release model. Deriving the tag here
+# keeps this script free of per-release edits.
+if [ "$PKG" != "regex_builder" ]; then
+    version=$(sed -n 's/^    version: "\([^"]*\)".*/\1/p' "$PKGDIR/package.blood" | head -1)
+    if [ -z "$version" ]; then
+        echo "lock-package: could not read the version field from $PKGDIR/package.blood" >&2
+        exit 1
+    fi
+    expected_ref="refs/tags/v$version"
+    if ! grep -F "ref: \"$expected_ref\"" "$LOCK" >/dev/null 2>&1; then
+        echo "lock-package: $LOCK does not pin $expected_ref (expected from the package version field)" >&2
+        exit 1
+    fi
 fi
 
 echo "lock-package: $PKG package.lock generated and validated"
