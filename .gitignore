@@ -29,3 +29,7 @@ blood-profile*
 
 # OS metadata
 .DS_Store
+
+# Release build outputs and local toolchain cache
+ecosystem/release/dist/
+ecosystem/release/.cache/
