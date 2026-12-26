@@ -42,9 +42,9 @@ Read the package-local `AGENTS.md` before editing a package:
 
 Package-local generated assets are contractual:
 
-- `src/modelhike/src/embedding/*` comes from `src/modelhike/dsl/*.dsl.md` through `blood run modelhike.embedding.main`.
-- `src/modelhike-blueprints/embedded/*` and `official_finder.blood` come from `src/modelhike-blueprints/resources/blueprints/` through `blood run modelhike_blueprints.embedding.main`.
-- `src/modelhike-cli/src/wasm_playground/*embedded*.blood` comes from the `modelhike` web assets, verification fixtures, and a built WASM artifact through `blood run modelhike_cli.embedding.main` with `MODELHIKE_PLAYGROUND_WASM` set.
+- `src/modelhike/src/embedding/*` and `src/modelhike/src/fixtures/verify_embedded*.blood` come from `src/modelhike/dsl/*.dsl.md` and `src/modelhike/src/fixtures/verify/` through `blood run modelhike.embedding.main`.
+- `src/modelhike-blueprints/src/embedded/*` and `src/modelhike-blueprints/src/official_finder.blood` come from `src/modelhike-blueprints/resources/blueprints/` through `blood run modelhike_blueprints.embedding.main`.
+- `src/modelhike-cli/src/wasm_playground/*embedded*.blood` comes from the `modelhike-blueprints/src/wasm/web` assets, `modelhike` verification fixtures, and the built full-playground WASM artifact (`modelhike_blueprints.blueprints_playground`) through `blood run modelhike_cli.embedding.main` with `MODELHIKE_PLAYGROUND_WASM` set.
 
 When running those generators inside this workspace, use the overlay or invoke them in a workspace-aware shell so local sibling dependencies resolve.
 
@@ -59,6 +59,24 @@ BLOOD_NO_VERDICT_CACHE=1 scripts/workspace test
 ```
 
 Use package-local gates for package-focused changes. If a package's `package.lock` is absent because its sibling dependencies have not yet been tagged, verify through the workspace overlay rather than weakening the manifest or checking in local-path locks.
+
+## Documentation site
+
+`docs/` is the monorepo's Markdoc, SolidJS, and Bun documentation site. Cross-package guides live in `docs/content/`. Reference routes render canonical Markdown directly from the package submodules under `src/`, so update reference material in the owning package.
+
+Use Bun 1.5 or later. From `docs/`, run `bun install --frozen-lockfile`, then `bun run build` to validate content and export the static site to `docs/out/`. Use `bun run dev` for local preview. Keep `.build/`, `node_modules/`, and the static export out of Git.
+
+Pages are static-first: `docs/app/server.jsx` renders the document under `NoHydration`, injects pre-rendered Search and ModelLab islands with render IDs, and emits no page-wide hydration JSON. `docs/app/enhance.js` handles tabs, copy buttons, copy-page, TOC scrollspy, and lazy island loading. Keep the static markup and island wrappers compatible when changing components. Fonts are self-hosted in `docs/public/brand/` with their license notices; the build exports `sitemap.xml`, `robots.txt`, `llms.txt`, and `llms-full.txt` using `DOCS_ORIGIN` (default `https://docs.modelhike.com`).
+
+After building the CLI, run `bun --cwd docs run smoke` to check the three HelpDesk targets against the shared model at `docs/public/examples/helpdesk.modelhike`. Add `-- --build-apps` to install and compile the generated React and NestJS projects.
+
+Keep the core devtester example at `src/modelhike/devtester/examples/helpdesk.modelhike` and the `examples/helpdesk/helpdesk.modelhike` copies in `modelhike-cli` and `modelhike-blueprints` byte-identical to the docs example. The docs content check verifies these copies so each package can run its example from its own checkout.
+
+Run `bun --cwd docs run smoke:model` after changing the modeling tutorial. The check reads its Markdoc code blocks and runs them through the CLI.
+
+Run `bun --cwd docs run smoke:lab` after changing the model lab or playground assets. The docs export serves the canonical worker and embedded WASM from `docs/out/lab-assets/`.
+
+Run `bun --cwd docs run smoke:ui` after a build to exercise static-first output, lazy search, tabs, the lab editor/evidence/simulation/blueprint flow, Try-in-lab, and mobile layout in headless Chromium. Install browsers once with `bunx playwright install chromium webkit firefox`; set `SMOKE_UI_BROWSER=webkit` or `firefox` to run the same smoke in another engine. Run `bun --cwd docs run smoke:playground` after building the CLI to exercise the standalone playground’s generated-files tree, lazy file fetch, blueprint override, and binary metadata.
 
 ## Release and submodule notes
 

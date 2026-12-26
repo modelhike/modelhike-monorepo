@@ -9,8 +9,8 @@ This repository is the integration monorepo for the canonical ModelHike packages
 | Repository | Package | Responsibility |
 |---|---|---|
 | [`modelhike/regex_builder`](https://github.com/modelhike/regex_builder) | `regex_builder` | Declarative regular-expression builder for Blood |
-| [`modelhike/modelhike`](https://github.com/modelhike/modelhike) | `modelhike` | Core DSL parser, model space, rendering pipeline, semantics, verification, and WASM playground core |
-| [`modelhike/modelhike-blueprints`](https://github.com/modelhike/modelhike-blueprints) | `modelhike_blueprints` | Official embedded blueprint collection |
+| [`modelhike/modelhike`](https://github.com/modelhike/modelhike) | `modelhike` | Core DSL parser, model space, rendering pipeline, semantics, and verification |
+| [`modelhike/modelhike-blueprints`](https://github.com/modelhike/modelhike-blueprints) | `modelhike_blueprints` | Official embedded blueprint collection and offline WASM playground bridge/UI |
 | [`modelhike/modelhike-cli`](https://github.com/modelhike/modelhike-cli) | `modelhike_cli` | Non-interactive CLI, reusable automation engine, devtester, and localhost WASM playground server |
 | [`modelhike/modelhike-monorepo`](https://github.com/modelhike/modelhike-monorepo) | workspace | Integration workspace and cross-package development environment |
 
@@ -18,8 +18,10 @@ This repository is the integration monorepo for the canonical ModelHike packages
 
 - Blood 0.0.22
 - Clang 16 or newer
-- macOS 15+ arm64, Linux x86-64-v3, or Linux arm64
+- A POSIX shell on macOS 15+ arm64, Linux x86-64-v3, Linux arm64, or Windows with WSL for the workspace commands
 - Node.js 20 or newer for tests that execute the JavaScript conformance harness
+
+Blood 0.0.22 also ships an experimental native Windows x86-64 compiler. See the [Blood release](https://github.com/anomalyco/blood/releases/tag/v0.0.22) and the [Windows setup guide](docs/content/windows.mdoc).
 
 ## Workspace layout
 
@@ -72,17 +74,17 @@ scripts/workspace build modelhike_cli.main -o ../bin/modelhike
 scripts/workspace --in modelhike run modelhike.embedding.main
 ```
 
-Try the included shop example:
+Try the HelpDesk example used throughout the documentation.
 
 ```sh
-bin/modelhike validate --input src/modelhike-cli/examples/shop
-bin/modelhike explain --input src/modelhike-cli/examples/shop
-bin/modelhike inspect Customer --input src/modelhike-cli/examples/shop
-bin/modelhike preflight --input src/modelhike-cli/examples/shop
-bin/modelhike dry-run --input src/modelhike-cli/examples/shop --container APIs
+bin/modelhike validate --input docs/public/examples/helpdesk.modelhike
+bin/modelhike explain --input docs/public/examples/helpdesk.modelhike
+bin/modelhike inspect Ticket --input docs/public/examples/helpdesk.modelhike
+bin/modelhike preflight --input docs/public/examples/helpdesk.modelhike
+bin/modelhike dry-run --input docs/public/examples/helpdesk.modelhike --container HelpDesk
 ```
 
-See [`modelhike-cli` README](https://github.com/modelhike/modelhike-cli/blob/main/README.md) for the complete CLI quick start and [CLI reference](https://github.com/modelhike/modelhike-cli/blob/main/docs/cli-reference.md) for the command reference.
+See the [HelpDesk quickstart](docs/content/quickstart.mdoc) for the complete workflow and the [CLI reference](https://github.com/modelhike/modelhike-cli/blob/main/docs/cli-reference.md) for command options.
 
 ## Using packages standalone
 
@@ -94,10 +96,10 @@ Substitute the current release tag for `vX.Y.Z` in the examples below.
 blood pkg add github:modelhike/regex_builder@vX.Y.Z
 ```
 
-`modelhike` exports the playground WASM ABI (`pg_api_version` and `pg_run`) and its host boundary uses environment, filesystem, and process capabilities, so Blood requires explicit authority approval:
+`modelhike` uses environment, filesystem, process, and host FFI capabilities, so Blood requires explicit authority approval. The playground WASM ABI (`pg_api_version` and `pg_run`) is exported by `modelhike-blueprints`, not by the core package:
 
 ```sh
-blood pkg add github:modelhike/modelhike@vX.Y.Z --caps=Env,Fs,Process --allow-ffi --allow-callback pg_api_version --allow-callback pg_run
+blood pkg add github:modelhike/modelhike@vX.Y.Z --caps=Env,Fs,Process --allow-ffi
 ```
 
 The blueprint and CLI repositories use hyphens in their repository names but underscores in their Blood package names, and their dependency chains require root `Grant` entries. Use the complete manifest snippets in the package guides rather than copying a bare add command:
@@ -128,6 +130,7 @@ Tag commits must contain the updated sibling dependency tags: a downstream packa
 
 ## Documentation
 
+- [ModelHike documentation site](docs/README.md) for the quickstart, guides, and package references. The site uses Markdoc and can be built locally.
 - Core package: [`modelhike` README](https://github.com/modelhike/modelhike/blob/main/README.md)
 - Blueprints: [`modelhike-blueprints` README](https://github.com/modelhike/modelhike-blueprints/blob/main/README.md)
 - CLI: [`modelhike-cli` README](https://github.com/modelhike/modelhike-cli/blob/main/README.md)
