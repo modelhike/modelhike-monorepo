@@ -72,17 +72,17 @@ scripts/workspace build modelhike_cli.main -o ../bin/modelhike
 scripts/workspace --in modelhike run modelhike.embedding.main
 ```
 
-Try the included shop example:
+Try the HelpDesk example used throughout the documentation.
 
 ```sh
-bin/modelhike validate --input src/modelhike-cli/examples/shop
-bin/modelhike explain --input src/modelhike-cli/examples/shop
-bin/modelhike inspect Customer --input src/modelhike-cli/examples/shop
-bin/modelhike preflight --input src/modelhike-cli/examples/shop
-bin/modelhike dry-run --input src/modelhike-cli/examples/shop --container APIs
+bin/modelhike validate --input docs/public/examples/helpdesk.modelhike
+bin/modelhike explain --input docs/public/examples/helpdesk.modelhike
+bin/modelhike inspect Ticket --input docs/public/examples/helpdesk.modelhike
+bin/modelhike preflight --input docs/public/examples/helpdesk.modelhike
+bin/modelhike dry-run --input docs/public/examples/helpdesk.modelhike --container HelpDesk
 ```
 
-See [`modelhike-cli` README](https://github.com/modelhike/modelhike-cli/blob/main/README.md) for the complete CLI quick start and [CLI reference](https://github.com/modelhike/modelhike-cli/blob/main/docs/cli-reference.md) for the command reference.
+See the [HelpDesk quickstart](docs/content/quickstart.mdoc) for the complete workflow and the [CLI reference](https://github.com/modelhike/modelhike-cli/blob/main/docs/cli-reference.md) for command options.
 
 ## Using packages standalone
 
@@ -125,6 +125,7 @@ The package locks that depend on sibling Git repositories contain commit hashes,
 
 ## Documentation
 
+- [ModelHike documentation site](docs/README.md) for the quickstart, guides, and package references. The site uses Markdoc and can be built locally.
 - Core package: [`modelhike` README](https://github.com/modelhike/modelhike/blob/main/README.md)
 - Blueprints: [`modelhike-blueprints` README](https://github.com/modelhike/modelhike-blueprints/blob/main/README.md)
 - CLI: [`modelhike-cli` README](https://github.com/modelhike/modelhike-cli/blob/main/README.md)

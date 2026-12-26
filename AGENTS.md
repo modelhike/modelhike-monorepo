@@ -60,6 +60,16 @@ BLOOD_NO_VERDICT_CACHE=1 scripts/workspace test
 
 Use package-local gates for package-focused changes. If a package's `package.lock` is absent because its sibling dependencies have not yet been tagged, verify through the workspace overlay rather than weakening the manifest or checking in local-path locks.
 
+## Documentation site
+
+`docs/` is the monorepo's Markdoc and Next.js documentation site. Cross-package guides live in `docs/content/`. Reference routes render canonical Markdown directly from the package submodules under `src/`, so update reference material in the owning package.
+
+Use Node.js 22 or later. Run `npm --prefix docs ci`, then `npm --prefix docs run build` to validate content and export the static site to `docs/out/`. Use `npm --prefix docs run dev` for local preview. Keep `.next/`, `node_modules/`, and the static export out of Git.
+
+After building the CLI, run `npm --prefix docs run smoke` to check the three HelpDesk targets against the shared model at `docs/public/examples/helpdesk.modelhike`. Add `-- --build-node` to install and compile the generated React and NestJS projects.
+
+Run `npm --prefix docs run smoke:model` after changing the modeling tutorial. The check reads its Markdoc code blocks and runs them through the CLI.
+
 ## Release and submodule notes
 
 - `scripts/lock-package.sh <package>` generates and validates package locks during the release sequence. It must not produce locks containing local paths.
