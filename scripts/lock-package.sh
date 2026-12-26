@@ -107,8 +107,8 @@ case "$PKG" in
         ;;
 esac
 
-if [ "$PKG" != "regex_builder" ] && ! grep -F 'ref: "refs/tags/v0.1.0"' "$LOCK" >/dev/null 2>&1; then
-    echo "lock-package: $LOCK does not pin refs/tags/v0.1.0" >&2
+if [ "$PKG" != "regex_builder" ] && ! grep -F 'ref: "refs/tags/v0.2.0"' "$LOCK" >/dev/null 2>&1; then
+    echo "lock-package: $LOCK does not pin refs/tags/v0.2.0" >&2
     exit 1
 fi
 
