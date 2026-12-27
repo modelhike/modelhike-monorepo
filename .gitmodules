@@ -14,3 +14,7 @@
 	path = src/modelhike-cli
 	url = ../modelhike-cli.git
 	branch = main
+[submodule "web/website-docs-markdoc"]
+	path = web/website-docs-markdoc
+	url = ../website-docs-markdoc.git
+	branch = main

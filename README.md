@@ -12,6 +12,7 @@ This repository is the integration monorepo for the canonical ModelHike packages
 | [`modelhike/modelhike`](https://github.com/modelhike/modelhike) | `modelhike` | Core DSL parser, model space, rendering pipeline, semantics, and verification |
 | [`modelhike/modelhike-blueprints`](https://github.com/modelhike/modelhike-blueprints) | `modelhike_blueprints` | Official embedded blueprint collection and offline WASM playground bridge/UI |
 | [`modelhike/modelhike-cli`](https://github.com/modelhike/modelhike-cli) | `modelhike_cli` | Non-interactive CLI, reusable automation engine, devtester, and localhost WASM playground server |
+| [`modelhike/website-docs-markdoc`](https://github.com/modelhike/website-docs-markdoc) | documentation | Markdoc, SolidJS, and Bun documentation website and browser model lab |
 | [`modelhike/modelhike-monorepo`](https://github.com/modelhike/modelhike-monorepo) | workspace | Integration workspace and cross-package development environment |
 
 ## Prerequisites
@@ -21,7 +22,7 @@ This repository is the integration monorepo for the canonical ModelHike packages
 - A POSIX shell on macOS 15+ arm64, Linux x86-64-v3, Linux arm64, or Windows with WSL for the workspace commands
 - Node.js 20 or newer for tests that execute the JavaScript conformance harness
 
-Blood 0.0.22 also ships an experimental native Windows x86-64 compiler. See the [Blood release](https://github.com/anomalyco/blood/releases/tag/v0.0.22) and the [Windows setup guide](docs/content/windows.mdoc).
+Blood 0.0.22 also ships an experimental native Windows x86-64 compiler. See the [Blood release](https://github.com/anomalyco/blood/releases/tag/v0.0.22) and the [Windows setup guide](web/website-docs-markdoc/content/windows.mdoc).
 
 ## Workspace layout
 
@@ -34,9 +35,11 @@ src/
 ├── modelhike/
 ├── modelhike-blueprints/
 └── modelhike-cli/
+web/
+└── website-docs-markdoc/
 ```
 
-The directories under `src/` are the canonical package repositories, registered in the published monorepo as Git submodules.
+The directories under `src/` are the canonical package repositories, registered in the published monorepo as Git submodules. The documentation website is also a dedicated repository, registered at `web/website-docs-markdoc`.
 
 ## Why the workspace overlay exists
 
@@ -77,14 +80,14 @@ scripts/workspace --in modelhike run modelhike.embedding.main
 Try the HelpDesk example used throughout the documentation.
 
 ```sh
-bin/modelhike validate --input docs/public/examples/helpdesk.modelhike
-bin/modelhike explain --input docs/public/examples/helpdesk.modelhike
-bin/modelhike inspect Ticket --input docs/public/examples/helpdesk.modelhike
-bin/modelhike preflight --input docs/public/examples/helpdesk.modelhike
-bin/modelhike dry-run --input docs/public/examples/helpdesk.modelhike --container HelpDesk
+bin/modelhike validate --input web/website-docs-markdoc/public/examples/helpdesk.modelhike
+bin/modelhike explain --input web/website-docs-markdoc/public/examples/helpdesk.modelhike
+bin/modelhike inspect Ticket --input web/website-docs-markdoc/public/examples/helpdesk.modelhike
+bin/modelhike preflight --input web/website-docs-markdoc/public/examples/helpdesk.modelhike
+bin/modelhike dry-run --input web/website-docs-markdoc/public/examples/helpdesk.modelhike --container HelpDesk
 ```
 
-See the [HelpDesk quickstart](docs/content/quickstart.mdoc) for the complete workflow and the [CLI reference](https://github.com/modelhike/modelhike-cli/blob/main/docs/cli-reference.md) for command options.
+See the [HelpDesk quickstart](web/website-docs-markdoc/content/quickstart.mdoc) for the complete workflow and the [CLI reference](https://github.com/modelhike/modelhike-cli/blob/main/docs/cli-reference.md) for command options.
 
 ## Using packages standalone
 
@@ -130,7 +133,7 @@ Tag commits must contain the updated sibling dependency tags: a downstream packa
 
 ## Documentation
 
-- [ModelHike documentation site](docs/README.md) for the quickstart, guides, and package references. The site uses Markdoc and can be built locally.
+- [ModelHike documentation site](web/website-docs-markdoc/README.md) for the quickstart, guides, and package references. The site uses Markdoc and can be built locally.
 - Core package: [`modelhike` README](https://github.com/modelhike/modelhike/blob/main/README.md)
 - Blueprints: [`modelhike-blueprints` README](https://github.com/modelhike/modelhike-blueprints/blob/main/README.md)
 - CLI: [`modelhike-cli` README](https://github.com/modelhike/modelhike-cli/blob/main/README.md)

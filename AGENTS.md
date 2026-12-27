@@ -62,21 +62,21 @@ Use package-local gates for package-focused changes. If a package's `package.loc
 
 ## Documentation site
 
-`docs/` is the monorepo's Markdoc, SolidJS, and Bun documentation site. Cross-package guides live in `docs/content/`. Reference routes render canonical Markdown directly from the package submodules under `src/`, so update reference material in the owning package.
+`web/website-docs-markdoc/` is the dedicated Markdoc, SolidJS, and Bun documentation site, linked into the monorepo as a Git submodule. Cross-package guides live in `web/website-docs-markdoc/content/`. Reference routes render canonical Markdown directly from the package submodules under `src/`, so update reference material in the owning package.
 
-Use Bun 1.5 or later. From `docs/`, run `bun install --frozen-lockfile`, then `bun run build` to validate content and export the static site to `docs/out/`. Use `bun run dev` for local preview. Keep `.build/`, `node_modules/`, and the static export out of Git.
+Use Bun 1.5 or later. From `web/website-docs-markdoc/`, run `bun install --frozen-lockfile`, then `bun run build` to validate content and export the static site to `out/`. Use `bun run dev` for local preview. Keep `.build/`, `node_modules/`, and the static export out of Git.
 
-Pages are static-first: `docs/app/server.jsx` renders the document under `NoHydration`, injects pre-rendered Search and ModelLab islands with render IDs, and emits no page-wide hydration JSON. `docs/app/enhance.js` handles tabs, copy buttons, copy-page, TOC scrollspy, and lazy island loading. Keep the static markup and island wrappers compatible when changing components. Fonts are self-hosted in `docs/public/brand/` with their license notices; the build exports `sitemap.xml`, `robots.txt`, `llms.txt`, and `llms-full.txt` using `DOCS_ORIGIN` (default `https://docs.modelhike.com`).
+Pages are static-first: `web/website-docs-markdoc/app/server.jsx` renders the document under `NoHydration`, injects pre-rendered Search and ModelLab islands with render IDs, and emits no page-wide hydration JSON. `web/website-docs-markdoc/app/enhance.js` handles tabs, copy buttons, copy-page, TOC scrollspy, and lazy island loading. Keep the static markup and island wrappers compatible when changing components. Fonts are self-hosted in `web/website-docs-markdoc/public/brand/` with their license notices; the build exports `sitemap.xml`, `robots.txt`, `llms.txt`, and `llms-full.txt` using `DOCS_ORIGIN` (default `https://docs.modelhike.com`).
 
-After building the CLI, run `bun --cwd docs run smoke` to check the three HelpDesk targets against the shared model at `docs/public/examples/helpdesk.modelhike`. Add `-- --build-apps` to install and compile the generated React and NestJS projects.
+After building the CLI, run `bun --cwd web/website-docs-markdoc run smoke` to check the three HelpDesk targets against the shared model at `web/website-docs-markdoc/public/examples/helpdesk.modelhike`. Add `-- --build-apps` to install and compile the generated React and NestJS projects.
 
 Keep the core devtester example at `src/modelhike/devtester/examples/helpdesk.modelhike` and the `examples/helpdesk/helpdesk.modelhike` copies in `modelhike-cli` and `modelhike-blueprints` byte-identical to the docs example. The docs content check verifies these copies so each package can run its example from its own checkout.
 
-Run `bun --cwd docs run smoke:model` after changing the modeling tutorial. The check reads its Markdoc code blocks and runs them through the CLI.
+Run `bun --cwd web/website-docs-markdoc run smoke:model` after changing the modeling tutorial. The check reads its Markdoc code blocks and runs them through the CLI.
 
-Run `bun --cwd docs run smoke:lab` after changing the model lab or playground assets. The docs export serves the canonical worker and embedded WASM from `docs/out/lab-assets/`.
+Run `bun --cwd web/website-docs-markdoc run smoke:lab` after changing the model lab or playground assets. The docs export serves the canonical worker and embedded WASM from `web/website-docs-markdoc/out/lab-assets/`.
 
-Run `bun --cwd docs run smoke:ui` after a build to exercise static-first output, lazy search, tabs, the lab editor/evidence/simulation/blueprint flow, Try-in-lab, and mobile layout in headless Chromium. Install browsers once with `bunx playwright install chromium webkit firefox`; set `SMOKE_UI_BROWSER=webkit` or `firefox` to run the same smoke in another engine. Run `bun --cwd docs run smoke:playground` after building the CLI to exercise the standalone playground’s generated-files tree, lazy file fetch, blueprint override, and binary metadata.
+Run `bun --cwd web/website-docs-markdoc run smoke:ui` after a build to exercise static-first output, lazy search, tabs, the lab editor/evidence/simulation/blueprint flow, Try-in-lab, and mobile layout in headless Chromium. Install browsers once with `bunx playwright install chromium webkit firefox`; set `SMOKE_UI_BROWSER=webkit` or `firefox` to run the same smoke in another engine. Run `bun --cwd web/website-docs-markdoc run smoke:playground` after building the CLI to exercise the standalone playground’s generated-files tree, lazy file fetch, blueprint override, and binary metadata.
 
 ## Release and submodule notes
 
