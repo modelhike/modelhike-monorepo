@@ -33,3 +33,6 @@ blood-profile*
 # Release build outputs and local toolchain cache
 ecosystem/release/dist/
 ecosystem/release/.cache/
+
+# Rendered WinGet manifests (copied into winget-pkgs when submitting)
+ecosystem/windows/winget/manifests/

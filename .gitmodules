@@ -18,3 +18,7 @@
 	path = web/website-docs-markdoc
 	url = ../website-docs-markdoc.git
 	branch = main
+[submodule "ecosystem/homebrew"]
+	path = ecosystem/homebrew
+	url = ../homebrew-tap.git
+	branch = main

@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+PackageIdentifier: ModelHike.CLI
+PackageVersion: @VERSION@
+PackageLocale: en-US
+Publisher: ModelHike
+PublisherUrl: https://github.com/modelhike
+PublisherSupportUrl: https://github.com/modelhike/modelhike-monorepo/issues
+Author: ModelHike
+PackageName: ModelHike CLI
+PackageUrl: https://github.com/modelhike/modelhike-monorepo
+License: MIT
+LicenseUrl: https://github.com/modelhike/modelhike-monorepo/blob/main/LICENSE
+Copyright: Copyright (c) 2026 ModelHike
+ShortDescription: Deterministic model-driven code-generation toolchain CLI
+Description: ModelHike compiles plain-text .modelhike models into deterministic project scaffolding, documentation, and other artifacts through blueprints. The CLI validates models, explains structure, checks preflight readiness, and generates code without AI or interactivity.
+Moniker: modelhike
+Tags:
+- cli
+- code-generation
+- codegen
+- deterministic
+- model-driven
+- modelhike
+ReleaseNotesUrl: https://github.com/modelhike/modelhike-monorepo/releases/tag/v@VERSION@
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0
