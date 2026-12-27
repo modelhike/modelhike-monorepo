@@ -1,0 +1,61 @@
+namespace repokit
+
+@derive(Copy, Eq, Show)
+pub enum ArchiveFormat {
+    TarGz,
+    Zip,
+}
+
+pub struct TargetPlatform {
+    pub platform: str,
+    pub format: ArchiveFormat,
+    pub executable_suffix: str,
+}
+
+pub fn ArchiveFormat.extension(format: ArchiveFormat) -> str {
+    match format {
+        .TarGz => "tar.gz",
+        .Zip => "zip",
+    }
+}
+
+pub fn TargetPlatform.named(platform: str, format: ArchiveFormat, executable_suffix: str) -> TargetPlatform {
+    TargetPlatform { platform: platform.clone(), format, executable_suffix: executable_suffix.clone() }
+}
+
+pub fn TargetPlatform.for_host(os_name: str, arch_name: str) -> Option<TargetPlatform> {
+    let os = std.text.trim(os_name)
+    let arch = std.text.trim(arch_name)
+    if (os == "Darwin" || os == "macOS") && (arch == "arm64" || arch == "aarch64") {
+        return .Some(TargetPlatform.named("macos-arm64", .TarGz, ""))
+    }
+    if os == "Linux" && (arch == "x86_64" || arch == "amd64" || arch == "AMD64") {
+        return .Some(TargetPlatform.named("linux-x86_64", .TarGz, ""))
+    }
+    if os == "Linux" && (arch == "aarch64" || arch == "arm64" || arch == "ARM64") {
+        return .Some(TargetPlatform.named("linux-arm64", .TarGz, ""))
+    }
+    if (os.starts_with("MINGW") || os.starts_with("MSYS") || os.starts_with("CYGWIN") || os == "Windows_NT")
+        && (arch == "x86_64" || arch == "amd64" || arch == "AMD64") {
+        return .Some(TargetPlatform.named("windows-x86_64", .Zip, ".exe"))
+    }
+    .None
+}
+
+pub fn TargetPlatform.detect_host(repository: Repository) -> Option<TargetPlatform> needs { ProcessEnv } fails { std.sys.IoError } {
+    let os = std.sys.Env.var_non_empty("OS") ?? capture_trimmed("uname", ["-s"].to_vec(), repository.root)?
+    let arch = std.sys.Env.var_non_empty("PROCESSOR_ARCHITECTURE") ?? capture_trimmed("uname", ["-m"].to_vec(), repository.root)?
+    TargetPlatform.for_host(os, arch)
+}
+
+pub fn TargetPlatform.executable_name(target: TargetPlatform, product: str) -> str {
+    "${product}${target.executable_suffix}"
+}
+
+pub fn TargetPlatform.archive_name(target: TargetPlatform, product: str, version: str) -> str {
+    "${product}-${version}-${target.platform}.${target.format.extension()}"
+}
+
+pub fn TargetPlatform.tar_ownership_args(target: TargetPlatform) -> Vec<str> {
+    tar_ownership_args(target.platform)
+}

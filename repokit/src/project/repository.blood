@@ -1,0 +1,45 @@
+namespace repokit
+
+pub struct Repository {
+    pub root: str,
+}
+
+pub fn Repository.at(root: str) -> Repository {
+    Repository { root: root.clone() }
+}
+
+pub fn Repository.resolve(move repository: Repository) -> Repository needs { std.sys.Fs } fails { std.sys.IoError } {
+    repository.root = std.sys.Fs.resolve(repository.root)?
+    repository
+}
+
+pub fn Repository.path(repository: Repository, relative: str) -> str {
+    root_relative(repository.root, relative)
+}
+
+pub fn Repository.relative(repository: Repository, path: str) -> str {
+    let root = normalize_path(repository.root)
+    let target = normalize_path(path)
+    let prefix = if root.ends_with("/") { root.clone() } else { "${root}/" }
+    if target == root { "" } else if target.starts_with(prefix) {
+        target[prefix.len()..target.len()].clone()
+    } else {
+        target
+    }
+}
+
+pub fn Repository.command(repository: Repository, label: str, program: str) -> Command {
+    Command.new(label, program, repository.root)
+}
+
+pub fn Repository.blood(repository: Repository, label: str) -> Command needs { std.sys.Env } {
+    repository.command(label, blood_program()).env_var("BLOOD_TOOLCHAIN_ACTIVE", "0")
+}
+
+pub fn Repository.git(repository: Repository) -> GitRepo {
+    GitRepo.at(repository.root)
+}
+
+pub fn Repository.file_lock(repository: Repository, lock_name: str) -> FileLock {
+    FileLock.in_git(repository.root, lock_name)
+}

@@ -1,0 +1,68 @@
+namespace repokit
+
+fn overlay_fixture(root: str, headers: [str]) -> FileOverlay {
+    FileOverlay.at(
+        "${root}/.git/sample-overlay",
+        FileLock.in_git(root, "sample-overlay.lock"),
+        "sample-overlay-v1",
+        [OverlayEntry { target_path: "${root}/package.blood", backup_name: "package.backup" }].to_vec(),
+    ).with_compat_headers(headers)
+}
+
+test "file overlay backs up, commits, restores, and refreshes files" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        std.sys.Fs.make_dir_all("/repo/.git")?
+        std.sys.write_text("/repo/package.blood", "original\n")?
+        let overlay = overlay_fixture("/repo", [])
+        assert overlay.begin_unlocked()?
+        std.sys.write_text("/repo/package.blood", "new baseline\n")?
+        overlay.commit_unlocked(.Persistent)?
+        assert overlay.refresh_backups_unlocked()?
+        std.sys.write_text("/repo/package.blood", "rewritten\n")?
+        assert overlay.status()? == .Active(.Persistent)
+        assert overlay.status()?.is_active()
+        assert OverlayMode.Persistent.as_str() == "persistent"
+        assert OverlayStatus.Active(.Temporary).as_str() == "active-temporary"
+        assert overlay.session_mode()? == .Some(.Persistent)
+        assert overlay.restore_unlocked()?
+        assert std.sys.Fs.read_text("/repo/package.blood")? == "new baseline\n"
+        assert overlay.status()? == .Inactive
+        assert !overlay.status()?.is_active()
+    }
+}
+
+test "file overlay recovers interrupted state and accepts configured headers" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        std.sys.Fs.make_dir_all("/repo/.git")?
+        std.sys.write_text("/repo/package.blood", "canonical\n")?
+        let overlay = overlay_fixture("/repo", ["legacy-session-v1"])
+        std.sys.Fs.make_dir_all(overlay.state_dir)?
+        std.sys.write_text(overlay.backup_path("package.backup"), "canonical\n")?
+        std.sys.write_text("/repo/package.blood", "temporary\n")?
+        assert overlay.status()? == .Interrupted
+        assert overlay.begin_unlocked()?
+        assert std.sys.Fs.read_text("/repo/package.blood")? == "canonical\n"
+        std.sys.write_text(overlay.session_path(), "legacy-session-v1\npid=1\n")?
+        assert overlay.session_mode()? == .Some(.Persistent)
+        assert overlay.status()? == .Active(.Persistent)
+    }
+}
+
+test "overlay actions are standard CLI values" {
+    assert OverlayAction.On == .On
+    assert OverlayAction.Status == .Status
+}
+
+test "file overlay restore serializes through its lock" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        std.sys.Fs.make_dir_all("/repo/.git")?
+        std.sys.write_text("/repo/package.blood", "before\n")?
+        let overlay = overlay_fixture("/repo", [])
+        assert overlay.begin_unlocked()?
+        overlay.commit_unlocked(.Temporary)?
+        std.sys.write_text("/repo/package.blood", "after\n")?
+        assert overlay.restore()?
+        assert std.sys.Fs.read_text("/repo/package.blood")? == "before\n"
+        assert !overlay.lock.exists()?
+    }
+}

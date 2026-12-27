@@ -1,0 +1,55 @@
+namespace repokit
+
+// Tests for Blood lock-generation configuration without invoking the child tool.
+
+test "Blood package-lock action resolves its manifest from the repository context" {
+    let lock = BloodPackageLock.at(Repository.at("/repo"), "packages/example", "example")
+    assert lock.manifest_path() == "/repo/packages/example/package.blood"
+}
+
+test "Blood lock policy rejects local manifests and accepts canonical dependencies" {
+    let policy = BloodLockPolicy {
+        required_urls: ["https://example.invalid/lib.git"].to_vec(),
+        require_manifest_tags: true,
+        reject_local_paths: true,
+    }
+    assert policy.validate_manifest("Dep { source: .Path { path: \"../lib\" } }") is .Some(_)
+    assert policy.validate_manifest("Dep { url: \"https://example.invalid/lib.git\" }") is .None
+    assert policy.validate_manifest("https://example.invalid/lib.git") is .Some(_)
+}
+
+test "Blood lock policy rejects local paths missing URLs and mismatched manifest tags" {
+    let policy = BloodLockPolicy {
+        required_urls: ["https://example.invalid/lib.git"].to_vec(),
+        require_manifest_tags: true,
+        reject_local_paths: true,
+    }
+    let manifest = "Dep { name: \"lib\", source: .Git { url: \"https://example.invalid/lib.git\", tag: \"v1.2.3\" } }"
+    assert policy.validate_lock(manifest, "file:../lib") is .Some(_)
+    assert policy.validate_lock(manifest, "url: \"https://example.invalid/lib.git\"\nref: \"refs/tags/v1.2.2\"") is .Some(_)
+    assert policy.validate_lock(manifest, "url: \"https://example.invalid/lib.git\"\nref: \"refs/tags/v1.2.3\"") is .None
+    assert policy.validate_lock(manifest, "ref: \"refs/tags/v1.2.3\"") is .Some(_)
+    assert policy.validate_lock(manifest, "https://example.invalid/lib.git\nref: \"refs/tags/v1.2.3\"") is .Some(_)
+    assert policy.validate_lock("Dep { name: \"lib\", source: .Git { url: \"https://example.invalid/lib.git\" } }", "url: \"https://example.invalid/lib.git\"\nref: \"refs/tags/v1.2.3\"") is .Some(_)
+}
+
+test "Blood lock policy accepts independently versioned sibling dependencies" {
+    let policy = BloodLockPolicy {
+        required_urls: ["https://example.invalid/alpha.git", "https://example.invalid/beta.git"].to_vec(),
+        require_manifest_tags: true,
+        reject_local_paths: true,
+    }
+    let manifest = "Package {\n    name: \"beta\"\n    version: \"0.6.0\"\n    deps: [\n        Dep { name: \"alpha\", source: .Git { url: \"https://example.invalid/alpha.git\", tag: \"v0.3.0\" } }\n        Dep { name: \"beta\", source: .Git { url: \"https://example.invalid/beta.git\", tag: \"v0.6.0\" } }\n    ]\n}\n"
+    let lock = "url: \"https://example.invalid/alpha.git\"\nref: \"refs/tags/v0.3.0\"\nurl: \"https://example.invalid/beta.git\"\nref: \"refs/tags/v0.6.0\"\n"
+    assert policy.validate_lock(manifest, lock) is .None
+}
+
+test "Blood lock policy supports relaxed repositories" {
+    let policy = BloodLockPolicy {
+        required_urls: Vec.new<str>(),
+        require_manifest_tags: false,
+        reject_local_paths: false,
+    }
+    assert policy.validate_manifest("Dep { source: .Path { path: \"../lib\" } }") is .None
+    assert policy.validate_lock("", "file:../lib\nref: \"refs/tags/v0.1.0\"") is .None
+}

@@ -1,0 +1,109 @@
+namespace repokit
+
+// Reusable temporary Homebrew tap lifecycle for packaging tests.
+
+/// A temporary Homebrew tap prepared for one formula test.
+pub struct HomebrewTap {
+    /// Repository context used for formula files and platform commands.
+    pub repository: Repository,
+    /// Tap identifier registered with Homebrew.
+    pub name: str,
+    /// Formula basename without the `.rb` suffix.
+    pub formula_name: str,
+    /// Temporary tap checkout directory.
+    pub directory: str,
+}
+
+/// Creates a tap lifecycle for a formula and its temporary checkout.
+pub fn HomebrewTap.at(repository: Repository, name: str, formula_name: str, directory: str) -> HomebrewTap {
+    HomebrewTap {
+        repository: Repository.at(repository.root),
+        name: name.clone(),
+        formula_name: formula_name.clone(),
+        directory: directory.clone(),
+    }
+}
+
+/// Returns whether Homebrew's formula-list output contains an exact formula name.
+pub fn HomebrewTap.list_contains_formula(text: str, formula_name: str) -> bool {
+    for line in text.lines() {
+        let name = std.text.trim(line)
+        if name == formula_name || name.ends_with("/${formula_name}") { return true }
+    }
+    false
+}
+
+/// Checks the active Homebrew installation for this formula.
+pub fn HomebrewTap.formula_is_installed(tap: HomebrewTap) -> bool needs { ProcessEnv } fails { std.sys.IoError } {
+    let output = tap.repository.command("list installed Homebrew formulas", "brew")
+        .with_args(["list", "--formula"])
+        .capture()?
+    output_code(output) == 0u8 && HomebrewTap.list_contains_formula(output_text(output), tap.formula_name)
+}
+
+/// Returns the formula source path inside the temporary checkout.
+pub fn HomebrewTap.formula_path(tap: HomebrewTap) -> str {
+    std.path.join(tap.directory, "Formula/${tap.formula_name}.rb")
+}
+
+/// Copies a formula into the temporary checkout, commits it, and registers the tap.
+pub fn HomebrewTap.prepare(tap: HomebrewTap, formula_source: str) -> u8 needs { FsProcessEnv, std.sys.Stdio } fails { std.sys.IoError } {
+    let _ = remove_tree_if_exists(tap.directory)?
+    std.sys.Fs.make_dir_all(std.path.join(tap.directory, "Formula"))?
+    copy_bytes_if_changed(formula_source, tap.formula_path())?
+    let repo = tap.repository
+    command_plan()
+        .then(repo.command("initialize temporary tap", "git").with_args(["-C", tap.directory.clone(), "init", "-q"]))
+        .then(repo.command("stage test formula", "git").with_args([
+            "-C", tap.directory.clone(), "add", "Formula/${tap.formula_name}.rb",
+        ]))
+        .then(repo.command("commit test formula", "git").with_args([
+            "-C", tap.directory.clone(), "-c", "user.name=Repository Test", "-c", "user.email=test@repokit.invalid",
+            "commit", "-qm", "Local formula test",
+        ]))
+        .then(repo.command("register temporary tap", "brew").with_args(["tap", tap.name.clone(), tap.directory.clone()]))
+        .then(repo.command("trust temporary tap", "brew").with_args(["trust", "--tap", tap.name.clone()]))
+        .run()?
+}
+
+/// Installs this tap's formula.
+pub fn HomebrewTap.install(tap: HomebrewTap) -> u8 needs { ProcessStdioEnv } fails { std.sys.IoError } {
+    tap.repository.command("install tap formula", "brew")
+        .with_args(["install", "${tap.name}/${tap.formula_name}"])
+        .run()?
+}
+
+/// Runs Homebrew's formula test for this tap.
+pub fn HomebrewTap.test(tap: HomebrewTap) -> u8 needs { ProcessStdioEnv } fails { std.sys.IoError } {
+    tap.repository.command("test tap formula", "brew")
+        .with_args(["test", "${tap.name}/${tap.formula_name}"])
+        .run()?
+}
+
+/// Returns a command for the installed formula executable.
+pub fn HomebrewTap.installed_program(tap: HomebrewTap) -> Command needs { ProcessEnv } fails { std.sys.IoError } {
+    let prefix = tap.repository.command("locate Homebrew prefix", "brew")
+        .with_args(["--prefix"])
+        .capture_trimmed()?
+    tap.repository.command("run installed formula", std.path.join(prefix, "bin/${tap.formula_name}"))
+}
+
+/// Uninstalls the test formula, unregisters the tap, and removes its temporary checkout.
+fn ignore_command_failure(move command: Command) needs { ProcessEnv } {
+    let _ = try { command.capture()? } catch {
+        std.sys.IoError { .. } => return,
+    }
+}
+
+pub fn HomebrewTap.cleanup(tap: HomebrewTap) -> bool needs { FsProcessEnv } {
+    ignore_command_failure(tap.repository.command("uninstall temporary formula", "brew")
+        .with_args(["uninstall", "--force", "${tap.name}/${tap.formula_name}"]))
+    ignore_command_failure(tap.repository.command("remove temporary tap", "brew")
+        .with_args(["untap", tap.name.clone()]))
+    ignore_command_failure(tap.repository.command("remove temporary tap trust", "brew")
+        .with_args(["untrust", "--tap", tap.name.clone()]))
+    let _ = try { remove_tree_if_exists(tap.directory)? } catch {
+        std.sys.IoError { .. } => false,
+    }
+    true
+}

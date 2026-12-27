@@ -1,0 +1,32 @@
+namespace repokit
+
+// Tests for filesystem write guards, path normalization, and hashing.
+
+test "write_text_if_changed skips identical bytes" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("/x.txt", "same")?
+        assert write_text_if_changed("/x.txt", "same")? == false
+        assert write_text_if_changed("/x.txt", "different")?
+        assert std.sys.Fs.read_text("/x.txt")? == "different"
+    }
+}
+
+test "normalize_path converts separators and hashing is stable" {
+    assert normalize_path("a\\b\\c") == "a/b/c"
+    assert sha256_bytes_hex(std.bytes.of_str("abc")) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+}
+
+test "path_is_within respects path-component boundaries" {
+    assert path_is_within("packages/example", "packages/example")
+    assert path_is_within("packages/example/src/main.blood", "packages/example")
+    assert !path_is_within("packages/example-tools/src/main.blood", "packages/example")
+    assert !path_is_within("packages/example", "")
+}
+
+test "remove_tree_if_exists is safe when missing" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/dir")?
+        assert remove_tree_if_exists("/dir")?
+        assert remove_tree_if_exists("/dir")? == false
+    }
+}

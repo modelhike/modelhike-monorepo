@@ -1,0 +1,167 @@
+namespace devtools
+
+test "projects dispatch prints the six project entries" {
+    provide { std.sys.MemFs, std.sys.SystemProcess, std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let code = cli_dispatch(["projects"].to_vec())?
+        assert code == repokit.ExitCode.Success.as_u8()
+        let output = std.sys.Stdio.Capture.stdout_text()?
+        assert output.contains("id\tkind\tpath\tdeps")
+        assert output.contains("regex\tblood\tsrc/regex_builder")
+        assert output.contains("docs\tscript\tweb/website-docs-markdoc")
+        assert output.contains("homebrew\tcustom\tecosystem/homebrew")
+    }
+}
+
+test "help shim renders the generated project help" {
+    provide { std.sys.MemFs, std.sys.SystemProcess, std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let code = cli_dispatch(["help", "projects"].to_vec())?
+        assert code == 0u8
+        let output = std.sys.Stdio.Capture.stdout_text()?
+        assert output.contains("List all repository projects")
+        assert output.contains("--root")
+    }
+}
+
+test "unknown subcommands return usage exit code 64" {
+    provide { std.sys.MemFs, std.sys.SystemProcess, std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let code = cli_dispatch(["not-a-command"].to_vec())?
+        assert code == repokit.ExitCode.Usage.as_u8()
+        assert !std.sys.Stdio.Capture.stderr_text()?.is_empty()
+    }
+}
+
+test "invalid project names return usage exit code 64" {
+    provide { std.sys.MemFs, std.sys.SystemProcess, std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let code = cli_dispatch(["test-project", "not-a-project"].to_vec())?
+        assert code == repokit.ExitCode.Usage.as_u8()
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("unknown project")
+    }
+}
+
+test "test no-cache flag parses into the typed test command" {
+    provide { std.sys.MemFs, std.sys.SystemProcess, std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let command = cli.parse<DevtoolsCommand>(["test", "--no-cache"].to_vec())?
+        match command {
+            .Test { no_cache, .. } => assert no_cache,
+            _ => assert false,
+        }
+    }
+}
+
+test "workspace passthrough resolves project aliases and directory names" {
+    assert ModelHikeMonorepo.resolve_workspace_member("core") == .Some("modelhike")
+    assert ModelHikeMonorepo.resolve_workspace_member("modelhike") == .Some("modelhike")
+    assert ModelHikeMonorepo.resolve_workspace_member("modelhike_blueprints") == .Some("modelhike-blueprints")
+    assert ModelHikeMonorepo.resolve_workspace_member("not-a-project") is .None
+}
+
+test "docs passthrough scripts retain raw forwarded flags" {
+    let command = ModelHikeMonorepo.at("/repo").docs()
+        .script(DocsScript.parse("smoke") ?? .Check)
+        .with_args(["--build-apps"])
+        .command()
+    assert command.args == ["run", "smoke", "--", "--build-apps"].to_vec()
+}
+
+test "workspace passthrough requires Blood command arguments" {
+    provide { std.sys.MemFs, std.sys.SystemProcess, std.sys.Env.Test, std.sys.Stdio.Capture } {
+        assert cli_dispatch(["workspace"].to_vec())? == repokit.ExitCode.Usage.as_u8()
+        assert cli_dispatch(["workspace", "--root", ".."].to_vec())? == repokit.ExitCode.Usage.as_u8()
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("workspace: missing Blood command arguments")
+    }
+}
+
+test "passthrough help is recognized only immediately after its subcommand" {
+    assert subcommand_help_requested(["workspace", "--help"].to_vec())
+    assert subcommand_help_requested(["docs", "-h"].to_vec())
+    assert !subcommand_help_requested(["workspace", "check", "--help"].to_vec())
+    assert !subcommand_help_requested(["docs", "smoke", "--help"].to_vec())
+}
+
+test "workspace passthrough parser distinguishes roots from Blood commands" {
+    let .Some((root, member, blood_args)) = parse_workspace_passthrough(["workspace", "fmt"].to_vec()) else { assert false; return }
+    assert root == ".."
+    assert member.is_empty()
+    assert blood_args == ["fmt"].to_vec()
+
+    let .Some((root, _, blood_args)) = parse_workspace_passthrough(["workspace", "..", "check"].to_vec()) else { assert false; return }
+    assert root == ".."
+    assert blood_args == ["check"].to_vec()
+
+    let .Some((root, _, blood_args)) = parse_workspace_passthrough(["workspace", "--root", "..", "check"].to_vec()) else { assert false; return }
+    assert root == ".."
+    assert blood_args == ["check"].to_vec()
+
+    let .Some((root, _, blood_args)) = parse_workspace_passthrough(["workspace", "check", "--help"].to_vec()) else { assert false; return }
+    assert root == ".."
+    assert blood_args == ["check", "--help"].to_vec()
+}
+
+test "workspace immediate help uses std cli while nested help passes through" {
+    provide { std.sys.MemFs, std.sys.SystemProcess, std.sys.Env.Test, std.sys.Stdio.Capture } {
+        assert cli_dispatch(["workspace", "--help"].to_vec())? == repokit.ExitCode.Success.as_u8()
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("Usage: devtools workspace")
+    }
+}
+
+test "docs immediate help uses std cli while script help passes through" {
+    provide { std.sys.MemFs, std.sys.SystemProcess, std.sys.Env.Test, std.sys.Stdio.Capture } {
+        assert cli_dispatch(["docs", "--help"].to_vec())? == repokit.ExitCode.Success.as_u8()
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("Usage: devtools docs")
+    }
+
+    let .Some((root, script, args)) = parse_docs_passthrough(["docs", "smoke", "--help"].to_vec()) else { assert false; return }
+    assert root == ".."
+    assert script == "smoke"
+    assert args == ["--help"].to_vec()
+}
+
+test "overlay subcommands share typed argument parsing" {
+    provide { std.sys.MemFs, std.sys.SystemProcess, std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let positional = cli.parse<DevtoolsCommand>(["overlay", "status", "/repo"].to_vec())?
+        match positional {
+            .Overlay(args) => {
+                assert args.action == .Status
+                assert args.resolved_root() == "/repo"
+            },
+            _ => assert false,
+        }
+        let flagged = cli.parse<DevtoolsCommand>(["overlay", "on", "--root", "/repo"].to_vec())?
+        match flagged {
+            .Overlay(args) => {
+                assert args.action == .On
+                assert args.resolved_root() == "/repo"
+            },
+            _ => assert false,
+        }
+        let wasm_dev = cli.parse<DevtoolsCommand>(["wasm-dev", "status"].to_vec())?
+        match wasm_dev {
+            .WasmDev(args) => {
+                assert args.action == .Status
+                assert args.resolved_root() == ".."
+            },
+            _ => assert false,
+        }
+    }
+}
+
+test "package version reads member manifests from the repository" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/repo/src/modelhike-cli")?
+        std.sys.write_text("/repo/src/modelhike-cli/package.blood", "Package {\n    name: \"modelhike_cli\"\n    version: \"1.2.3\"\n}\n")?
+        assert ModelHikeMonorepo.at("/repo").package_version(.Cli)? == .Some("1.2.3")
+        assert ModelHikeMonorepo.at("/repo").package_version(.Core)? is .None
+    }
+}
+
+test "docs passthrough keeps build flags and optional root routing" {
+    let .Some((root, script, args)) = parse_docs_passthrough(["docs", "smoke", "--build-apps"].to_vec()) else { assert false; return }
+    assert root == ".."
+    assert script == "smoke"
+    assert args == ["--build-apps"].to_vec()
+
+    let .Some((root, script, args)) = parse_docs_passthrough(["docs", "smoke", "--root", "/repo", "--build-apps"].to_vec()) else { assert false; return }
+    assert root == "/repo"
+    assert script == "smoke"
+    assert args == ["--build-apps"].to_vec()
+}

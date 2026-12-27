@@ -1,0 +1,19 @@
+namespace repokit
+
+test "Blood toolchain cache hit resolves the executable file path" {
+    provide { std.sys.MemFs, std.sys.SystemProcess, std.sys.SystemEnv, std.sys.SystemStdio } {
+        std.sys.Fs.make_dir_all("/cache/example-platform")?
+        std.sys.write_text("/cache/example-platform/blood", "binary")?
+        std.sys.write_text("/cache/example-platform/.archive-sha256", "expected\n")?
+        let toolchain = BloodToolchain {
+            repository: Repository.at("/repo"),
+            cache_root: "/cache",
+            version: "1.2.3",
+        }
+        let executable = toolchain.cached_executable(BloodToolchainTarget {
+            platform: "example-platform",
+            archive_sha256: "expected",
+        })?
+        assert executable == .Some("/cache/example-platform/blood")
+    }
+}

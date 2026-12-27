@@ -1,0 +1,46 @@
+namespace repokit
+
+// Reusable text-template values for repository-generated manifests.
+
+/// A text template with named `@KEY@` substitutions.
+pub struct TextTemplate {
+    /// Original template contents.
+    pub source: str,
+    /// Substitutions applied in declaration order.
+    pub values: Vec<(str, str)>,
+}
+
+/// Creates an unconfigured text template.
+pub fn TextTemplate.from(source: str) -> TextTemplate {
+    TextTemplate { source: source.clone(), values: Vec.new<(str, str)>() }
+}
+
+/// Adds or replaces a named template value.
+pub fn TextTemplate.with_value(move template: TextTemplate, key: str, value: str) -> TextTemplate {
+    for i in 0..template.values.len() {
+        if template.values[i].0 == key {
+            template.values[i] = (key.clone(), value.clone())
+            return template
+        }
+    }
+    template.values.push((key.clone(), value.clone()))
+    template
+}
+
+/// Renders all configured `@KEY@` substitutions.
+pub fn TextTemplate.render(template: TextTemplate) -> str {
+    let rendered = template.source.clone()
+    for value in template.values {
+        rendered = std.text.replace(rendered, "@${value.0}@", value.1)
+    }
+    rendered
+}
+
+/// Returns true when `KEY` remains as an unresolved placeholder.
+pub fn TextTemplate.has_unresolved(template: TextTemplate, key: str) -> bool {
+    std.text.contains(template.render(), "@${key}@")
+}
+
+pub fn push_unique(mut items: Vec<str>, item: str) {
+    if !items.contains(item) { items.push(item.clone()) }
+}

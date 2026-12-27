@@ -1,0 +1,33 @@
+namespace repokit
+
+test "file lock acquires and releases its directory" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        std.sys.Fs.make_dir_all("/repo/.git")?
+        let lock = FileLock.in_git("/repo", "example.lock")
+        lock.acquire()?
+        assert lock.exists()?
+        assert lock.pid_state() == .Live
+        lock.release()?
+        assert !lock.exists()?
+    }
+}
+
+test "file lock reclaims an abandoned stale pid" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        std.sys.Fs.make_dir_all("/repo/.git/example.lock")?
+        std.sys.write_text("/repo/.git/example.lock/pid", "2147483647\n")?
+        let lock = FileLock.in_git("/repo", "example.lock")
+        assert lock.pid_state() == .Stale
+        lock.acquire()?
+        assert lock.pid_state() == .Live
+        lock.release()?
+    }
+}
+
+test "file lock identifies a newly created lock without a pid" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        std.sys.Fs.make_dir_all("/repo/.git/example.lock")?
+        let lock = FileLock.in_git("/repo", "example.lock")
+        assert lock.pid_state() == .Pending
+    }
+}

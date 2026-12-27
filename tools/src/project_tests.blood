@@ -1,0 +1,112 @@
+namespace devtools
+
+test "ModelHikeProject maps every git submodule and parses public aliases" {
+    let all = ModelHikeProject.all()
+    assert all.len() == 6u64
+    assert all[0] == .RegexBuilder
+    assert all[1] == .Core
+    assert all[2] == .Blueprints
+    assert all[3] == .Cli
+    assert all[4] == .Docs
+    assert all[5] == .HomebrewTap
+    assert ModelHikeProject.parse("regex-builder") is .Some(.RegexBuilder)
+    assert ModelHikeProject.parse("modelhike") is .Some(.Core)
+    assert ModelHikeProject.parse("modelhike_blueprints") is .Some(.Blueprints)
+    assert ModelHikeProject.parse("modelhike-cli") is .Some(.Cli)
+    assert ModelHikeProject.parse("website-docs-markdoc") is .Some(.Docs)
+    assert ModelHikeProject.parse("homebrew-tap") is .Some(.HomebrewTap)
+    assert ModelHikeProject.Core.repo_path() == "src/modelhike"
+    assert ModelHikeProject.HomebrewTap.repo_path() == "ecosystem/homebrew"
+    assert ModelHikeProject.HomebrewTap.canonical_repo_url() == "https://github.com/modelhike/homebrew-tap.git"
+    assert ModelHikeProject.all()[4].to_repokit_project().is_submodule
+    assert ModelHikeProject.Blueprints.to_repokit_project().name == "modelhike_blueprints"
+    assert ModelHikeProject.Cli.to_repokit_project().name == "modelhike_cli"
+}
+
+test "project graph propagates package changes and selects docs and Homebrew" {
+    let monorepo = ModelHikeMonorepo.at("/repo").repo
+    let graph = monorepo.graph
+    let regex = graph.select_affected(
+        repokit.ChangeSet.from_paths(["src/regex_builder/src/builder.blood"]),
+        monorepo.watch_groups,
+    )
+    assert regex.project_ids.len() == 4u64
+    assert regex.project_ids[0] == "regex"
+    assert regex.project_ids[1] == "core"
+    assert regex.project_ids[2] == "blueprints"
+    assert regex.project_ids[3] == "cli"
+    assert regex.has_project("regex")
+    assert regex.has_project("cli")
+
+    let blueprints = graph.select_affected(
+        repokit.ChangeSet.from_paths(["src/modelhike-blueprints/resources/blueprints/x"]),
+        monorepo.watch_groups,
+    )
+    assert blueprints.project_ids == ["blueprints", "cli"].to_vec()
+
+    let docs = graph.select_affected(
+        repokit.ChangeSet.from_paths(["web/website-docs-markdoc/content/index.md"]),
+        monorepo.watch_groups,
+    )
+    assert docs.project_ids == ["docs"].to_vec()
+    let homebrew = graph.select_affected(
+        repokit.ChangeSet.from_paths(["ecosystem/homebrew/Formula/modelhike.rb"]),
+        monorepo.watch_groups,
+    )
+    assert homebrew.project_ids == ["homebrew"].to_vec()
+}
+
+test "tooling and repository watch groups select independently" {
+    let monorepo = ModelHikeMonorepo.at("/repo").repo
+    let tooling = monorepo.graph.select_affected(
+        repokit.ChangeSet.from_paths(["tools/src/cli.blood"]),
+        monorepo.watch_groups,
+    )
+    assert tooling.has_watch_group("tooling")
+    assert !tooling.has_watch_group("repo")
+
+    let repo = monorepo.graph.select_affected(
+        repokit.ChangeSet.from_paths(["justfile"]),
+        monorepo.watch_groups,
+    )
+    assert repo.has_watch_group("repo")
+    assert !repo.has_watch_group("tooling")
+
+    let both = monorepo.graph.select_affected(
+        repokit.ChangeSet.from_paths(["workspace.blood"]),
+        monorepo.watch_groups,
+    )
+    assert both.has_watch_group("tooling")
+    assert both.has_watch_group("repo")
+}
+
+test "project lock policies derive canonical dependencies and tag rules" {
+    let .Some(core) = ModelHikeProject.Core.lock_policy() else { assert false; return }
+    assert core.required_urls == ["https://github.com/modelhike/regex_builder.git"].to_vec()
+    assert core.require_manifest_tags
+    assert core.reject_local_paths
+    let manifest = "Dep { name: \"regex_builder\", source: .Git { url: \"https://github.com/modelhike/regex_builder.git\", tag: \"v0.3.0\" } }"
+    assert core.validate_manifest(manifest) is .None
+    assert core.validate_lock(manifest, "url: \"https://github.com/modelhike/regex_builder.git\"\nref: \"refs/tags/v0.3.0\"\n") is .None
+    assert core.validate_lock(manifest, "url: \"https://github.com/modelhike/regex_builder.git\"\nref: \"refs/tags/v0.4.0\"\n") is .Some(_)
+    assert core.validate_manifest("source: .Path { path: \"../regex_builder\" }") is .Some(_)
+
+    let .Some(regex) = ModelHikeProject.RegexBuilder.lock_policy() else { assert false; return }
+    assert regex.required_urls.is_empty()
+    assert !regex.require_manifest_tags
+    assert regex.validate_lock("", "Lock { deps: [] }") is .None
+    assert ModelHikeProject.Docs.lock_policy() is .None
+}
+
+test "project generators and focused loops cover package targets" {
+    assert ModelHikeProject.Core.generator_entry() is .Some(("dsl", "modelhike.embedding.main"))
+    assert ModelHikeProject.Blueprints.generator_entry() is .Some(("blueprints", "modelhike_blueprints.embedding.main"))
+    assert ModelHikeProject.Cli.generator_entry() is .Some(("playground", "modelhike_cli.embedding.main"))
+    assert ModelHikeProject.RegexBuilder.generator_entry() is .None
+    assert ModelHikeProject.packages().len() == 4u64
+    assert ModelHikeProject.Docs.fast_test_args() is .Some(("docs check", _))
+    assert ModelHikeProject.HomebrewTap.fast_test_args() is .None
+    let workspace = ModelHikeMonorepo.at("/repo").workspace
+    let member_test = workspace.test_member("modelhike")
+    assert member_test.args == ["test", "."].to_vec()
+}

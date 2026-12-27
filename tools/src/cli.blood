@@ -1,0 +1,363 @@
+namespace devtools
+
+@derive(cli.Command)
+@cli.Command(about: "Overlay action and optional root.")
+pub struct OverlayArgs {
+    @cli.Command(positional: true, value_name: "action")
+    pub action: repokit.OverlayAction,
+    @cli.Command(positional: true, value_name: "root")
+    pub root: Option<str>,
+    @cli.Command(long: "root", value_name: "path", last_wins: true)
+    pub root_option: Option<str>,
+}
+
+pub fn OverlayArgs.resolved_root(args: OverlayArgs) -> str {
+    match args.root_option {
+        .Some(value) => value.clone(),
+        .None => match args.root {
+            .Some(root) => root.clone(),
+            .None => "..",
+        },
+    }
+}
+
+@derive(cli.Command)
+@cli.Command(
+    name: "devtools",
+    about: "Maintain and verify the ModelHike monorepo.",
+    after_help: "Use 'devtools <subcommand> --help' for command options.",
+)
+pub enum DevtoolsCommand {
+    @cli.Command(help: "List all repository projects.")
+    Projects {
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Print affected projects based on Git changes.")
+    Select {
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Manage the Blood workspace dependency overlay.")
+    Overlay(OverlayArgs),
+    @cli.Command(help: "Manage the embedded playground WASM development overlay.")
+    WasmDev(OverlayArgs),
+    @cli.Command(help: "Pass raw Blood arguments through the repository workspace.")
+    Workspace {
+        @cli.Command(positional: true, value_name: "root")
+        root: Option<str>,
+        @cli.Command(long: "in", value_name: "project", last_wins: true)
+        project: Option<str>,
+        @cli.Command(positional: true, hidden: true, trailing_var_arg: true)
+        args: Vec<str>,
+    },
+    @cli.Command(help: "Run Blood check for the package workspace.")
+    Check {
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Run Blood lint for the package workspace.")
+    Lint {
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Run tests, optionally disabling verdict caching.")
+    Test {
+        @cli.Command(long: "no-cache", help: "Disable Blood's test verdict cache.")
+        no_cache: bool,
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Compatibility alias for `test --no-cache`.")
+    TestNoCache {
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Run the core verification gate.")
+    Gate {
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Run the release-quality verification gate.")
+    GateFull {
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Run the focused test loop for one project.")
+    Fast {
+        @cli.Command(positional: true, value_name: "project")
+        project: str,
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Run the complete test/check target for one project.")
+    TestProject {
+        @cli.Command(positional: true, value_name: "project")
+        project: str,
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Run verification for changed projects and repository areas.")
+    Medium {
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Regenerate embedded assets.")
+    Regen {
+        @cli.Command(positional: true, value_name: "target")
+        target: RegenTarget = RegenTarget.All,
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Build the full playground WASM artifact.")
+    BuildPlaygroundWasm {
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Build the modelhike CLI.")
+    BuildCli {
+        @cli.Command(long: "release", help: "Build an optimized release binary.")
+        release: bool,
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Run a documentation script and forward its arguments.")
+    Docs {
+        @cli.Command(positional: true, value_name: "script")
+        script: str = "check",
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+        @cli.Command(positional: true, hidden: true, trailing_var_arg: true)
+        extra: Vec<str>,
+    },
+    @cli.Command(help: "Generate and validate a canonical package lock.")
+    LockPackage {
+        @cli.Command(positional: true, value_name: "project")
+        project: str,
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Build the current platform release artifact.")
+    ReleaseArtifact {
+        @cli.Command(long: "out", value_name: "directory", last_wins: true)
+        out: Option<str>,
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Render WinGet manifests from an archive or checksum.")
+    RenderWinget {
+        @cli.Command(long: "version", value_name: "version", last_wins: true)
+        version: Option<str>,
+        @cli.Command(long: "checksums", value_name: "path", last_wins: true)
+        checksums: Option<str>,
+        @cli.Command(long: "archive", value_name: "path", last_wins: true)
+        archive: Option<str>,
+        @cli.Command(long: "sha256", value_name: "hash", last_wins: true)
+        sha256: Option<str>,
+        @cli.Command(long: "out", value_name: "directory", last_wins: true)
+        out: Option<str>,
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Test the Homebrew formula in a disposable local tap.")
+    TestHomebrew {
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+    @cli.Command(help: "Build macOS and Linux release artifacts.")
+    ReleasePipeline {
+        @cli.Command(long: "out", value_name: "directory", last_wins: true)
+        out: Option<str>,
+        @cli.Command(long: "verify", help: "Run devtester against each archive.")
+        verify: bool,
+        @cli.Command(long: "skip-macos", help: "Skip the native macOS artifact.")
+        skip_macos: bool,
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
+}
+
+priv fn subcommand_help_requested(args: Vec<str>) -> bool {
+    args.len() == 2u64 && (args[1] == "--help" || args[1] == "-h")
+}
+
+priv fn cli_help_shim(args: Vec<str>) -> Option<u8> needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if args.len() != 0u64 && args[0] != "help" { return .None }
+    let spec = cli.describe<DevtoolsCommand>("devtools")
+    let command = if args.len() > 1u64 {
+        spec.find_child(cli.ROOT_CMD, args[1]) ?? cli.ROOT_CMD
+    } else {
+        cli.ROOT_CMD
+    }
+    std.sys.Stdio.write_out(std.bytes.of_str(cli.help(spec, command, cli.HelpLevel.Short)))?
+    .Some(repokit.ExitCode.Success.as_u8())
+}
+
+priv fn path_like_root(path: str) -> bool {
+    path == "." || path == ".." || path.starts_with("./") || path.starts_with("../") || path.starts_with("/")
+}
+
+priv fn parse_workspace_passthrough(args: Vec<str>) -> Option<(str, str, Vec<str>)> {
+    let root = ".."
+    let member = ""
+    let blood_args = Vec.new<str>()
+    let index = 1u64
+    if args.len() > index && path_like_root(args[index]) {
+        root = args[index].clone()
+        index += 1u64
+    }
+    while index < args.len() {
+        match args[index] {
+            "--in" => {
+                if index + 1u64 >= args.len() {
+                    return .None
+                }
+                member = args[index + 1u64].clone()
+                index += 2u64
+            },
+            "--root" => {
+                if index + 1u64 >= args.len() {
+                    return .None
+                }
+                root = args[index + 1u64].clone()
+                index += 2u64
+            },
+            _ => {
+                blood_args.push(args[index].clone())
+                index += 1u64
+            },
+        }
+    }
+    .Some((root, member, blood_args))
+}
+
+priv fn dispatch_workspace_passthrough(args: Vec<str>) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let .Some((root, member, blood_args)) = parse_workspace_passthrough(args) else {
+        std.sys.Stdio.eprintln("workspace: --in requires a project and --root requires a path")
+        return repokit.ExitCode.Usage.as_u8()
+    }
+    if blood_args.is_empty() {
+        std.sys.Stdio.eprintln("workspace: missing Blood command arguments")
+        return repokit.ExitCode.Usage.as_u8()
+    }
+    ModelHikeMonorepo.at(root).run_workspace_passthrough(member, blood_args)?
+}
+
+priv fn parse_docs_passthrough(args: Vec<str>) -> Option<(str, str, Vec<str>)> {
+    let root = ".."
+    let script_name = "check"
+    let script_index = 1u64
+    if args.len() > 1u64 && !args[1].starts_with("-") {
+        script_name = args[1].clone()
+        script_index = 2u64
+    }
+    let extra = Vec.new<str>()
+    let index = script_index
+    while index < args.len() {
+        if args[index] == "--root" {
+            if index + 1u64 >= args.len() {
+                return .None
+            }
+            root = args[index + 1u64].clone()
+            index += 2u64
+        } else {
+            extra.push(args[index].clone())
+            index += 1u64
+        }
+    }
+    .Some((root, script_name, extra))
+}
+
+fn run_docs_script(root: str, script_name: str, extra: Vec<str>) -> u8 needs { repokit.Tooling } fails { std.sys.IoError } {
+    let .Some(script) = DocsScript.parse(script_name) else {
+        std.sys.Stdio.eprintln("docs: unknown script '${script_name}'")
+        return repokit.ExitCode.Usage.as_u8()
+    }
+    let site = ModelHikeMonorepo.at(root).docs()
+    if script == .Install { return site.install().run()? }
+    if script == .Verify { return site.verify()? }
+    site.script(script).with_args(extra).run()?
+}
+
+priv fn dispatch_docs_passthrough(args: Vec<str>) -> u8 needs { repokit.Tooling } fails { std.sys.IoError } {
+    let .Some((root, script_name, extra)) = parse_docs_passthrough(args) else {
+        std.sys.Stdio.eprintln("docs: --root requires a path")
+        return repokit.ExitCode.Usage.as_u8()
+    }
+    run_docs_script(root, script_name, extra)?
+}
+
+fn dispatch_command(command: DevtoolsCommand) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    match command {
+        .Projects { root } => ModelHikeMonorepo.at(root).print_projects()?,
+        .Select { root } => ModelHikeMonorepo.at(root).verify().print_selection()?,
+        .Overlay(args) => ModelHikeMonorepo.at(args.resolved_root()).run_overlay(args.action)?,
+        .WasmDev(args) => ModelHikeMonorepo.at(args.resolved_root()).run_wasm_dev(args.action)?,
+        .Workspace { root, project, args } => {
+            ModelHikeMonorepo.at(root ?? "..").run_workspace_passthrough(project ?? "", args.clone())?
+        },
+        .Check { root } => ModelHikeMonorepo.at(root).verify().check()?,
+        .Lint { root } => ModelHikeMonorepo.at(root).verify().lint()?,
+        .Test { no_cache, root } => ModelHikeMonorepo.at(root).verify().test(no_cache)?,
+        .TestNoCache { root } => ModelHikeMonorepo.at(root).verify().test(true)?,
+        .Gate { root } => ModelHikeMonorepo.at(root).verify().gate()?,
+        .GateFull { root } => ModelHikeMonorepo.at(root).verify().full_gate()?,
+        .Fast { project, root } => {
+            let .Some(project) = ModelHikeProject.parse(project) else {
+                std.sys.Stdio.eprintln("fast: unknown project")
+                return repokit.ExitCode.Usage.as_u8()
+            }
+            ModelHikeMonorepo.at(root).verify().fast(project)?
+        },
+        .TestProject { project, root } => {
+            let .Some(project) = ModelHikeProject.parse(project) else {
+                std.sys.Stdio.eprintln("test-project: unknown project")
+                return repokit.ExitCode.Usage.as_u8()
+            }
+            ModelHikeMonorepo.at(root).verify().test_project(project)?
+        },
+        .Medium { root } => ModelHikeMonorepo.at(root).verify().medium()?,
+        .Regen { target, root } => ModelHikeMonorepo.at(root).regenerator().run(target)?,
+        .BuildPlaygroundWasm { root } => ModelHikeMonorepo.at(root).release().build_playground_wasm()?,
+        .BuildCli { release, root } => ModelHikeMonorepo.at(root).release().build_cli(release)?,
+        .Docs { script, root, extra } => run_docs_script(root, script, extra)?,
+        .LockPackage { project, root } => {
+            let .Some(project) = ModelHikeProject.parse(project) else {
+                std.sys.Stdio.eprintln("lock-package: unknown project")
+                return repokit.ExitCode.Usage.as_u8()
+            }
+            ModelHikeMonorepo.at(root).release().lock_package(project)?
+        },
+        .ReleaseArtifact { out, root } => ModelHikeMonorepo.at(root).release().build_artifact(out ?? "")?,
+        .RenderWinget { version, checksums, archive, sha256, out, root } => {
+            let options = repokit.WinGetOptions {
+                version: (version ?? "").clone(),
+                checksums: (checksums ?? "").clone(),
+                archive: (archive ?? "").clone(),
+                sha256: (sha256 ?? "").clone(),
+                out: (out ?? "").clone(),
+                root: root.clone(),
+            }
+            ModelHikeMonorepo.at(root).release().render_winget(options)?
+        },
+        .TestHomebrew { root } => ModelHikeMonorepo.at(root).release().test_homebrew()?,
+        .ReleasePipeline { out, verify, skip_macos, root } => {
+            let options = PipelineOptions { out: (out ?? "").clone(), verify, skip_macos }
+            ModelHikeMonorepo.at(root).pipeline().run(options)?
+        },
+    }
+}
+
+pub fn cli_dispatch(args: Vec<str>) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    if args.len() > 0u64 && args[0] == "workspace" && !subcommand_help_requested(args) {
+        return dispatch_workspace_passthrough(args)?
+    }
+    if args.len() > 0u64 && args[0] == "docs" && !subcommand_help_requested(args) {
+        return dispatch_docs_passthrough(args)?
+    }
+    if cli_help_shim(args)? is .Some(code) { return code }
+    let command = try { cli.parse<DevtoolsCommand>(args)? } catch {
+        usage => return repokit.cli_usage_report(usage),
+    }
+    dispatch_command(command)?
+}

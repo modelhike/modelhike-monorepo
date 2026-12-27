@@ -1,0 +1,59 @@
+namespace repokit
+
+// Small command-line parsing helpers for repository tools.
+// These helpers do not own a full parser; project dispatch remains explicit `match` logic.
+
+@derive(Copy, Eq, Show)
+pub enum ExitCode {
+    Success,
+    Failure,
+    Usage,
+}
+
+pub fn ExitCode.as_u8(code: ExitCode) -> u8 {
+    match code {
+        .Success => 0u8,
+        .Failure => 1u8,
+        .Usage => 64u8,
+    }
+}
+
+pub fn cli_usage_report(move usage: cli.Usage) -> u8 needs { std.sys.Stdio } {
+    let code = cli.report(usage)
+    if code == 0u8 { ExitCode.Success.as_u8() } else { ExitCode.Usage.as_u8() }
+}
+
+/// Scans `args` from `start` and returns the last `--root VALUE` option, or `default_root` when absent.
+pub fn root_option(args: Vec<str>, start: u64, default_root: str) -> str {
+    let root = default_root.clone()
+    if args.len() > start {
+        for i in start..args.len() {
+            if args[i] == "--root" && args.len() > i + 1u64 {
+                root = args[i + 1u64].clone()
+            }
+        }
+    }
+    root
+}
+
+/// Returns the value following the first occurrence of `flag` in `args` from `start`, or `.None` when missing.
+pub fn flag_value(args: Vec<str>, start: u64, flag: str) -> Option<str> {
+    if args.len() > start {
+        for i in start..args.len() {
+            if args[i] == flag && args.len() > i + 1u64 {
+                return .Some(args[i + 1u64].clone())
+            }
+        }
+    }
+    .None
+}
+
+/// Returns whether `flag` appears in `args` at or after `start`.
+pub fn flag_present(args: Vec<str>, start: u64, flag: str) -> bool {
+    if args.len() > start {
+        for i in start..args.len() {
+            if args[i] == flag { return true }
+        }
+    }
+    false
+}

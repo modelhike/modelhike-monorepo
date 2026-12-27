@@ -1,0 +1,9 @@
+namespace repokit
+
+// Tests for formula-list matching in the reusable Homebrew tap API.
+
+test "homebrew tap matches exact formula names only" {
+    assert HomebrewTap.list_contains_formula("other\nexample\n", "example")
+    assert HomebrewTap.list_contains_formula("homebrew/core/example\n", "example")
+    assert !HomebrewTap.list_contains_formula("example-extra\nnotexample\n", "example")
+}

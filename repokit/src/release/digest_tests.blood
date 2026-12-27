@@ -1,0 +1,15 @@
+namespace repokit
+
+test "artifact digest prefers an explicit hash and normalizes its case" {
+    provide { std.sys.MemFs } {
+        let result = ArtifactDigest {
+            repository: Repository.at("/repo"),
+            artifact_name: "tool-1.2.3.zip",
+            explicit_sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+            archive_path: "",
+            checksum_file: "",
+        }.resolve()?
+        assert result.error.is_empty()
+        assert result.sha256 == "ABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCD"
+    }
+}

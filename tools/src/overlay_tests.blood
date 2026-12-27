@@ -1,0 +1,154 @@
+namespace devtools
+
+fn write_fixture_manifest(root: str, project: ModelHikeProject) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = std.path.join(std.path.join(root, project.repo_path()), "package.blood")
+    std.sys.Fs.make_dir_all(std.path.join(root, project.repo_path()))?
+    let package_name = project.blood_package() ?? ""
+    let dependencies = ""
+    for dependency in project.dependencies() {
+        dependencies.push("        Dep { name: \"${dependency.blood_package() ?? ""}\", source: .Git { url: \"${dependency.canonical_repo_url()}\", tag: \"v0.1.0\" } }\n")
+    }
+    let text = "Package {\n    name: \"${package_name}\"\n    version: \"0.1.0\"\n    toolchain: \"0.0.25\"\n    deps: [\n${dependencies}    ]\n}\n"
+    std.sys.write_text(path, text)?
+    text
+}
+
+test "workspace overlay rewrites and restores manifests byte for byte" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        let root = "/repo"
+        std.sys.Fs.make_dir_all("/repo/.git")?
+        let originals = Vec.new<str>()
+        for project in ModelHikeProject.packages() {
+            originals.push(write_fixture_manifest(root, project)?)
+        }
+        let monorepo = ModelHikeMonorepo.at(root)
+        assert monorepo.workspace.overlay_on()?
+        assert monorepo.workspace.overlay_status()? == .Active(.Persistent)
+        assert !monorepo.workspace.overlay_on()?
+        for project in ModelHikeProject.packages() {
+            let manifest = std.sys.Fs.read_text(monorepo.workspace.manifest_path(project.dir_name()))?
+            assert !manifest.contains("toolchain:")
+            for dependency in project.dependencies() {
+                assert manifest.contains("source: .Path { path: \"../${dependency.dir_name()}\" }")
+            }
+        }
+        let _ = monorepo.workspace.overlay_off()?
+        for index in 0..ModelHikeProject.packages().len() {
+            let project = ModelHikeProject.packages()[index]
+            assert std.sys.Fs.read_text(monorepo.workspace.manifest_path(project.dir_name()))? == originals[index]
+        }
+        assert !std.sys.Fs.exists(monorepo.workspace.overlay().state_dir)?
+        assert monorepo.workspace.overlay_status()? == .Inactive
+    }
+}
+
+test "workspace overlay restores an interrupted session before reapplying" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        let root = "/repo"
+        std.sys.Fs.make_dir_all("/repo/.git")?
+        let originals = Vec.new<str>()
+        for project in ModelHikeProject.packages() {
+            originals.push(write_fixture_manifest(root, project)?)
+        }
+        let monorepo = ModelHikeMonorepo.at(root)
+        assert monorepo.workspace.overlay_on()?
+        std.sys.Fs.remove(monorepo.workspace.overlay().session_path())?
+        assert monorepo.workspace.overlay_status()? == .Interrupted
+        assert monorepo.workspace.overlay_on()?
+        assert monorepo.workspace.overlay_status()? == .Active(.Persistent)
+        let _ = monorepo.workspace.overlay_off()?
+        for index in 0..ModelHikeProject.packages().len() {
+            let project = ModelHikeProject.packages()[index]
+            assert std.sys.Fs.read_text(monorepo.workspace.manifest_path(project.dir_name()))? == originals[index]
+        }
+    }
+}
+
+test "WASM stub declares standard Env and Fs capabilities" {
+    let stub = ModelHikeMonorepo.at("/repo").wasm_dev().stub_source()
+    assert stub.contains("pub fn wasm_playground_wasm_bytes() -> Vec<u8> needs { std.sys.Env, std.sys.Fs }")
+    assert !stub.contains("repokit.FsEnv")
+}
+
+test "WASM dev tests replace only the embedded artifact pin block" {
+    let real = "header\n\ntest \"embedded wasm binary matches source artifact\" {\n    assert false\n}\n\n"
+    let overlay = ModelHikeMonorepo.at("/repo").wasm_dev()
+    let dev = overlay.tests_source(real)
+    assert dev.starts_with("header\n\n")
+    assert dev.contains("embedded wasm binary is disabled by the development overlay")
+    assert dev.contains("wasm_playground_wasm_base64().is_empty()")
+    assert !dev.contains("matches source artifact")
+    assert overlay.tests_source("unchanged") == "unchanged"
+}
+
+test "WASM dev overlay restores source files byte for byte" {
+    provide { std.sys.MemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let root = "/repo"
+        std.sys.Fs.make_dir_all("/repo/.git")?
+        std.sys.Fs.make_dir_all("/repo/src/modelhike-cli/src/wasm_playground")?
+        std.sys.write_text("/repo/src/modelhike-cli/src/wasm_playground/wasm_assets_embedded.blood", "real wasm\n")?
+        let original_tests = "before\ntest \"embedded wasm binary matches source artifact\" {\n    assert false\n}\n\n"
+        std.sys.write_text("/repo/src/modelhike-cli/src/wasm_playground/embedded_tests.blood", original_tests)?
+        let overlay = ModelHikeMonorepo.at(root).wasm_dev()
+        assert overlay.on()?
+        assert overlay.status()? == "active-persistent"
+        assert std.sys.Fs.read_text(overlay.wasm_path())? == overlay.stub_source()
+        assert std.sys.Fs.read_text(overlay.tests_path())?.contains("development overlay")
+        assert !overlay.on()?
+        assert overlay.off()?
+        assert std.sys.Fs.read_text(overlay.wasm_path())? == "real wasm\n"
+        assert std.sys.Fs.read_text(overlay.tests_path())? == original_tests
+        assert overlay.status()? == "inactive"
+    }
+}
+
+test "interrupted WASM overlay restores originals before a new session" {
+    provide { std.sys.MemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let root = "/repo"
+        std.sys.Fs.make_dir_all("/repo/.git")?
+        std.sys.Fs.make_dir_all("/repo/src/modelhike-cli/src/wasm_playground")?
+        std.sys.write_text("/repo/src/modelhike-cli/src/wasm_playground/wasm_assets_embedded.blood", "current wasm\n")?
+        std.sys.write_text("/repo/src/modelhike-cli/src/wasm_playground/embedded_tests.blood", "current tests\n")?
+        std.sys.Fs.make_dir_all("/repo/.git/wasm-dev-overlay")?
+        std.sys.write_text("/repo/.git/wasm-dev-overlay/wasm_assets_embedded.blood", "original wasm\n")?
+        std.sys.write_text("/repo/.git/wasm-dev-overlay/embedded_tests.blood", "original tests\n")?
+        let overlay = ModelHikeMonorepo.at(root).wasm_dev()
+        assert overlay.status()? == "interrupted"
+        assert overlay.on()?
+        assert overlay.off()?
+        assert std.sys.Fs.read_text(overlay.wasm_path())? == "original wasm\n"
+        assert std.sys.Fs.read_text(overlay.tests_path())? == "original tests\n"
+    }
+}
+
+test "WASM regeneration refreshes backups before reapplying the active stub" {
+    provide { std.sys.MemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let root = "/repo"
+        std.sys.Fs.make_dir_all("/repo/.git")?
+        std.sys.Fs.make_dir_all("/repo/src/modelhike-cli/src/wasm_playground")?
+        std.sys.write_text("/repo/src/modelhike-cli/src/wasm_playground/wasm_assets_embedded.blood", "initial wasm\n")?
+        std.sys.write_text("/repo/src/modelhike-cli/src/wasm_playground/embedded_tests.blood", "initial tests\n")?
+        let overlay = ModelHikeMonorepo.at(root).wasm_dev()
+        assert overlay.on()?
+        std.sys.write_text(overlay.wasm_path(), "regenerated wasm\n")?
+        let regenerated_tests = "generated\n\ntest \"embedded wasm binary matches source artifact\" {\n    assert true\n}\n\n"
+        std.sys.write_text(overlay.tests_path(), regenerated_tests)?
+        assert overlay.refresh_after_regen()?
+        assert std.sys.Fs.read_text(overlay.wasm_path())? == overlay.stub_source()
+        assert std.sys.Fs.read_text(overlay.tests_path())?.contains("development overlay")
+        assert overlay.off()?
+        assert std.sys.Fs.read_text(overlay.wasm_path())? == "regenerated wasm\n"
+        assert std.sys.Fs.read_text(overlay.tests_path())? == regenerated_tests
+    }
+}
+
+test "WASM stub detection uses embedded asset size" {
+    provide { std.sys.MemFs } {
+        let root = "/repo"
+        std.sys.Fs.make_dir_all("/repo/src/modelhike-cli/src/wasm_playground")?
+        let overlay = ModelHikeMonorepo.at(root).wasm_dev()
+        assert overlay.assets_look_stub()?
+        std.sys.write_text(overlay.wasm_path(), "small")?
+        assert overlay.assets_look_stub()?
+    }
+}

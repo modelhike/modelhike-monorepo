@@ -1,0 +1,40 @@
+namespace devtools
+
+pub struct AssetRegenerator {
+    pub monorepo: ModelHikeMonorepo,
+}
+
+fn generator_command(regenerator: AssetRegenerator, project: ModelHikeProject) -> repokit.BloodCommand needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let workspace = regenerator.monorepo.workspace
+    let .Some((_, entry)) = project.generator_entry() else { return workspace.blood("no generator", "") }
+    let command = workspace.blood("regenerate ${project.id()} assets", project.dir_name())
+        .with_args(["run", entry])
+    if project == .Cli {
+        let repository = regenerator.monorepo.repository().resolve()?
+        let default_wasm = repository.path("${ModelHikeProject.Blueprints.repo_path()}/modelhike_playground.wasm")
+        let wasm = std.sys.Env.var_non_empty("MODELHIKE_PLAYGROUND_WASM") ?? default_wasm
+        command.with_env(repokit.env { e => e.set("MODELHIKE_PLAYGROUND_WASM", wasm) })
+    } else {
+        command
+    }
+}
+
+pub fn AssetRegenerator.plan(regenerator: AssetRegenerator, target: RegenTarget) -> repokit.BloodWorkspacePlan needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let plan = regenerator.monorepo.workspace.plan()
+    for project in target.projects() {
+        plan = plan.then(generator_command(regenerator, project)?)
+    }
+    plan
+}
+
+pub fn AssetRegenerator.run(regenerator: AssetRegenerator, target: RegenTarget) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let plan = regenerator.plan(target)?
+    let code = plan.run()?
+    if code != 0u8 { return code }
+    if target == .Playground || target == .All {
+        if regenerator.monorepo.wasm_dev().refresh_after_regen()? {
+            std.sys.Stdio.write_out(std.bytes.of_str("wasm dev overlay: refreshed backup and reapplied stub\n"))?
+        }
+    }
+    0u8
+}

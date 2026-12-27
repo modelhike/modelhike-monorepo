@@ -1,0 +1,27 @@
+namespace devtools
+
+fn affected_from(paths: [str]) -> repokit.AffectedSet {
+    let monorepo = ModelHikeMonorepo.at("/repo").repo
+    monorepo.graph.select_affected(
+        repokit.ChangeSet.from_paths(paths),
+        monorepo.watch_groups,
+    )
+}
+
+test "affected selection formats packages and every watch group" {
+    let affected = affected_from([
+        "src/regex_builder/src/builder.blood",
+        "web/website-docs-markdoc/content/index.md",
+        "ecosystem/homebrew/Formula/modelhike.rb",
+        "tools/src/cli.blood",
+        "justfile",
+    ])
+    assert VerificationSuite.format_affected(affected) ==
+        "packages=regex_builder,modelhike,modelhike-blueprints,modelhike-cli\ndocs=true\nhomebrew=true\ndevtools=true\nrepo=true\n"
+}
+
+test "Homebrew-only affected selection keeps an empty package list" {
+    let affected = affected_from(["ecosystem/homebrew/Formula/modelhike.rb"])
+    assert VerificationSuite.format_affected(affected) ==
+        "packages=\ndocs=false\nhomebrew=true\ndevtools=false\nrepo=false\n"
+}

@@ -1,0 +1,209 @@
+namespace repokit
+
+pub struct BloodMember {
+    pub dir: str,
+    pub package_name: str,
+}
+
+pub struct BloodCommand {
+    pub label: str,
+    pub member: str,
+    pub args: Vec<str>,
+    pub env: Env,
+}
+
+pub struct BloodWorkspace {
+    pub repository: Repository,
+    pub workspace_dir: str,
+    pub members: Vec<BloodMember>,
+    pub overlay_header: str,
+    pub compat_headers: Vec<str>,
+}
+
+pub struct BloodWorkspacePlan {
+    priv workspace: BloodWorkspace,
+    priv commands: Vec<BloodCommand>,
+}
+
+pub fn BloodWorkspace.at(repository: Repository, workspace_dir: str, move members: Vec<BloodMember>) -> BloodWorkspace {
+    BloodWorkspace {
+        repository: Repository.at(repository.root),
+        workspace_dir: workspace_dir.clone(),
+        members,
+        overlay_header: "repokit-workspace-overlay-v1",
+        compat_headers: Vec.new<str>(),
+    }
+}
+
+pub fn BloodWorkspace.resolve(workspace: BloodWorkspace) -> BloodWorkspace needs { std.sys.Fs } fails { std.sys.IoError } {
+    let resolved = workspace.clone()
+    resolved.repository = resolved.repository.resolve()?
+    resolved
+}
+
+pub fn BloodWorkspace.with_compat_headers(move workspace: BloodWorkspace, headers: [str]) -> BloodWorkspace {
+    workspace.compat_headers = headers.to_vec()
+    workspace
+}
+
+pub fn BloodWorkspace.root_dir(workspace: BloodWorkspace) -> str {
+    workspace.repository.path(workspace.workspace_dir)
+}
+
+pub fn BloodWorkspace.member_dir(workspace: BloodWorkspace, member: str) -> str {
+    std.path.join(workspace.root_dir(), member)
+}
+
+pub fn BloodWorkspace.manifest_path(workspace: BloodWorkspace, member: str) -> str {
+    std.path.join(workspace.member_dir(member), "package.blood")
+}
+
+pub fn BloodWorkspace.local_paths(workspace: BloodWorkspace) -> Vec<(str, str)> {
+    let paths = Vec.new<(str, str)>()
+    for member in workspace.members {
+        paths.push((member.package_name.clone(), "../${member.dir}"))
+    }
+    paths
+}
+
+pub fn BloodWorkspace.overlay(workspace: BloodWorkspace) -> FileOverlay {
+    let entries = Vec.new<OverlayEntry>()
+    for member in workspace.members {
+        entries.push(OverlayEntry {
+            target_path: workspace.manifest_path(member.dir),
+            backup_name: "${member.dir}.package.blood",
+        })
+    }
+    let overlay = FileOverlay.at(
+        workspace.repository.path(".git/workspace-overlay"),
+        FileLock.in_git(workspace.repository.root, "workspace-overlay.lock"),
+        workspace.overlay_header,
+        move entries,
+    )
+    overlay.compat_headers = workspace.compat_headers.clone()
+    overlay
+}
+
+fn apply_rewrites(workspace: BloodWorkspace) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let paths = workspace.local_paths()
+    for member in workspace.members {
+        let path = workspace.manifest_path(member.dir)
+        if !std.sys.Fs.exists(path)? { continue }
+        let original = std.sys.Fs.read_text(path)?
+        let rewritten = rewrite_manifest(original, paths)
+        let _ = write_text_if_changed(path, rewritten)?
+    }
+}
+
+pub fn BloodWorkspace.overlay_on(workspace: BloodWorkspace) -> bool needs { FsProcess } fails { std.sys.IoError, std.Malformed } {
+    let resolved = workspace.resolve()?
+    let overlay = resolved.overlay()
+    overlay.lock.acquire()?
+    defer overlay.lock.release()?
+    if !overlay.begin_unlocked()? { return false }
+    apply_rewrites(resolved)?
+    overlay.commit_unlocked(.Persistent)?
+    true
+}
+
+pub fn BloodWorkspace.overlay_off(workspace: BloodWorkspace) -> bool needs { FsProcess } fails { std.sys.IoError } {
+    let resolved = workspace.resolve()?
+    resolved.overlay().restore()?
+}
+
+pub fn BloodWorkspace.overlay_status(workspace: BloodWorkspace) -> OverlayStatus needs { std.sys.Fs } fails { std.sys.IoError } {
+    let resolved = workspace.resolve()?
+    resolved.overlay().status()?
+}
+
+pub fn BloodWorkspace.blood(workspace: BloodWorkspace, label: str, member: str) -> BloodCommand {
+    BloodCommand { label: label.clone(), member: member.clone(), args: Vec.new<str>(), env: empty_env() }
+}
+
+pub fn BloodCommand.with_args(move command: BloodCommand, args: [str]) -> BloodCommand {
+    command.args = args.to_vec()
+    command
+}
+
+pub fn BloodCommand.arg(move command: BloodCommand, arg: str) -> BloodCommand {
+    command.args.push(arg.clone())
+    command
+}
+
+pub fn BloodCommand.with_env(move command: BloodCommand, move env: Env) -> BloodCommand {
+    command.env = env
+    command
+}
+
+pub fn BloodCommand.env_var(move command: BloodCommand, key: str, value: str) -> BloodCommand {
+    command.env.set(key, value)
+    command
+}
+
+pub fn BloodWorkspace.check(workspace: BloodWorkspace) -> BloodCommand {
+    workspace.blood("check Blood workspace", "").with_args(["check"])
+}
+
+pub fn BloodWorkspace.lint(workspace: BloodWorkspace) -> BloodCommand {
+    workspace.blood("lint Blood workspace", "").with_args(["lint"])
+}
+
+pub fn BloodWorkspace.test(workspace: BloodWorkspace, no_cache: bool) -> BloodCommand {
+    let command = workspace.blood("test Blood workspace", "").with_args(["test"])
+    if no_cache { command.env_var("BLOOD_NO_VERDICT_CACHE", "1") } else { command }
+}
+
+pub fn BloodWorkspace.test_member(workspace: BloodWorkspace, member: str) -> BloodCommand {
+    workspace.blood("test ${member}", member).with_args(["test", "."])
+}
+
+pub fn BloodWorkspace.plan(workspace: BloodWorkspace) -> BloodWorkspacePlan {
+    BloodWorkspacePlan { workspace: workspace.clone(), commands: Vec.new<BloodCommand>() }
+}
+
+pub fn BloodWorkspacePlan.then(move plan: BloodWorkspacePlan, move command: BloodCommand) -> BloodWorkspacePlan {
+    plan.commands.push(command)
+    plan
+}
+
+pub fn BloodWorkspacePlan.is_empty(plan: BloodWorkspacePlan) -> bool {
+    plan.commands.is_empty()
+}
+
+pub fn BloodWorkspacePlan.planned_commands(plan: BloodWorkspacePlan) -> Vec<BloodCommand> {
+    plan.commands.clone()
+}
+
+fn run_blood_commands(workspace: BloodWorkspace, commands: Vec<BloodCommand>) -> u8 needs { ProcessStdioEnv } fails { std.sys.IoError } {
+    for command in commands {
+        let cwd = if command.member.is_empty() { workspace.root_dir() } else { workspace.member_dir(command.member) }
+        let step = simple_step(command.label, blood_program(), command.args.clone(), cwd)
+            .with_env(command.env.clone())
+            .env_var("BLOOD_TOOLCHAIN_ACTIVE", "0")
+        let code = step.run()?
+        if code != 0u8 { return code }
+    }
+    0u8
+}
+
+pub fn BloodWorkspace.run(workspace: BloodWorkspace, move command: BloodCommand) -> u8 needs { Tooling } fails { std.sys.IoError, std.Malformed } {
+    workspace.plan().then(command).run()?
+}
+
+pub fn BloodWorkspacePlan.run(move plan: BloodWorkspacePlan) -> u8 needs { Tooling } fails { std.sys.IoError, std.Malformed } {
+    if plan.commands.is_empty() { return 0u8 }
+    let workspace = plan.workspace.resolve()?
+    let overlay = workspace.overlay()
+    if overlay.session_mode()? is .Some(.Persistent) {
+        return run_blood_commands(workspace, plan.commands)?
+    }
+    overlay.lock.acquire()?
+    defer overlay.lock.release()?
+    errdefer { let _ = try overlay.restore_unlocked() }
+    let _ = overlay.begin_unlocked()?
+    apply_rewrites(workspace)?
+    overlay.commit_unlocked(.Temporary)?
+    let code = run_blood_commands(workspace, plan.commands)?
+    let _ = overlay.restore_unlocked()?
+    code
+}

@@ -1,0 +1,228 @@
+namespace devtools
+
+@derive(Copy, Eq, Ord, Hash, Show)
+pub enum ModelHikeProject {
+    RegexBuilder,
+    Core,
+    Blueprints,
+    Cli,
+    Docs,
+    HomebrewTap,
+}
+
+@derive(cli.Value, std.Eq, Copy, std.Show)
+pub enum RegenTarget {
+    Dsl,
+    Blueprints,
+    Playground,
+    All,
+}
+
+@derive(Copy, Eq, Show)
+pub enum DocsScript {
+    Install,
+    Check,
+    Build,
+    Dev,
+    Preview,
+    Smoke,
+    SmokeModel,
+    SmokeLab,
+    SmokeUi,
+    SmokePlayground,
+    Verify,
+}
+
+pub fn ModelHikeProject.all() -> Vec<ModelHikeProject> {
+    [
+        ModelHikeProject.RegexBuilder,
+        ModelHikeProject.Core,
+        ModelHikeProject.Blueprints,
+        ModelHikeProject.Cli,
+        ModelHikeProject.Docs,
+        ModelHikeProject.HomebrewTap,
+    ].to_vec()
+}
+
+pub fn ModelHikeProject.packages() -> Vec<ModelHikeProject> {
+    [
+        ModelHikeProject.RegexBuilder,
+        ModelHikeProject.Core,
+        ModelHikeProject.Blueprints,
+        ModelHikeProject.Cli,
+    ].to_vec()
+}
+
+pub fn ModelHikeProject.id(project: ModelHikeProject) -> str {
+    match project {
+        .RegexBuilder => "regex",
+        .Core => "core",
+        .Blueprints => "blueprints",
+        .Cli => "cli",
+        .Docs => "docs",
+        .HomebrewTap => "homebrew",
+    }
+}
+
+pub fn ModelHikeProject.dir_name(project: ModelHikeProject) -> str {
+    match project {
+        .RegexBuilder => "regex_builder",
+        .Core => "modelhike",
+        .Blueprints => "modelhike-blueprints",
+        .Cli => "modelhike-cli",
+        .Docs => "website-docs-markdoc",
+        .HomebrewTap => "homebrew",
+    }
+}
+
+pub fn ModelHikeProject.repo_path(project: ModelHikeProject) -> str {
+    match project {
+        .RegexBuilder => "src/regex_builder",
+        .Core => "src/modelhike",
+        .Blueprints => "src/modelhike-blueprints",
+        .Cli => "src/modelhike-cli",
+        .Docs => "web/website-docs-markdoc",
+        .HomebrewTap => "ecosystem/homebrew",
+    }
+}
+
+pub fn ModelHikeProject.kind(project: ModelHikeProject) -> repokit.ProjectKind {
+    match project {
+        .RegexBuilder | .Core | .Blueprints | .Cli => .BloodPackage,
+        .Docs => .ScriptSite,
+        .HomebrewTap => .Custom,
+    }
+}
+
+pub fn ModelHikeProject.blood_package(project: ModelHikeProject) -> Option<str> {
+    match project {
+        .RegexBuilder => .Some("regex_builder"),
+        .Core => .Some("modelhike"),
+        .Blueprints => .Some("modelhike_blueprints"),
+        .Cli => .Some("modelhike_cli"),
+        .Docs | .HomebrewTap => .None,
+    }
+}
+
+pub fn ModelHikeProject.dependencies(project: ModelHikeProject) -> Vec<ModelHikeProject> {
+    match project {
+        .RegexBuilder | .Docs | .HomebrewTap => Vec.new<ModelHikeProject>(),
+        .Core => [ModelHikeProject.RegexBuilder].to_vec(),
+        .Blueprints => [ModelHikeProject.Core].to_vec(),
+        .Cli => [ModelHikeProject.Core, ModelHikeProject.Blueprints].to_vec(),
+    }
+}
+
+pub fn ModelHikeProject.parse(raw: str) -> Option<ModelHikeProject> {
+    match raw {
+        "regex" | "regex_builder" | "regex-builder" => .Some(.RegexBuilder),
+        "core" | "modelhike" => .Some(.Core),
+        "blueprints" | "modelhike-blueprints" | "modelhike_blueprints" => .Some(.Blueprints),
+        "cli" | "modelhike-cli" | "modelhike_cli" => .Some(.Cli),
+        "docs" | "website-docs-markdoc" => .Some(.Docs),
+        "homebrew" | "homebrew-tap" => .Some(.HomebrewTap),
+        _ => .None,
+    }
+}
+
+pub fn ModelHikeProject.canonical_repo_url(project: ModelHikeProject) -> str {
+    let repository = if project == .HomebrewTap { "homebrew-tap" } else { project.dir_name() }
+    "https://github.com/modelhike/${repository}.git"
+}
+
+pub fn ModelHikeProject.is_blood_package(project: ModelHikeProject) -> bool {
+    project.kind() == .BloodPackage
+}
+
+pub fn ModelHikeProject.to_repokit_project(project: ModelHikeProject) -> repokit.Project {
+    let dependencies = Vec.new<str>()
+    for dependency in project.dependencies() {
+        dependencies.push(dependency.id())
+    }
+    repokit.Project {
+        id: project.id(),
+        name: project.blood_package() ?? project.dir_name(),
+        dir_name: project.dir_name(),
+        path: project.repo_path(),
+        kind: project.kind(),
+        is_submodule: true,
+        depends_on: dependencies,
+        canonical_repo_url: project.canonical_repo_url(),
+    }
+}
+
+pub fn ModelHikeProject.fast_test_args(project: ModelHikeProject) -> Option<(str, Vec<str>)> {
+    match project {
+        .RegexBuilder => .Some(("regex_builder tests", ["test", "src/builder_tests.blood"].to_vec())),
+        .Core => .Some(("core loader tests", ["test", "src/modelling/loader_tests.blood"].to_vec())),
+        .Blueprints => .Some(("blueprint capability tests", ["test", "-k", "capability manifests", "src/official_finder_tests.blood"].to_vec())),
+        .Cli => .Some(("CLI argument parser tests", ["test", "-k", "argument parser", "src/cli/cli_tests.blood"].to_vec())),
+        .Docs => .Some(("docs check", ["check"].to_vec())),
+        .HomebrewTap => .None,
+    }
+}
+
+pub fn ModelHikeProject.generator_entry(project: ModelHikeProject) -> Option<(str, str)> {
+    match project {
+        .Core => .Some(("dsl", "modelhike.embedding.main")),
+        .Blueprints => .Some(("blueprints", "modelhike_blueprints.embedding.main")),
+        .Cli => .Some(("playground", "modelhike_cli.embedding.main")),
+        .RegexBuilder | .Docs | .HomebrewTap => .None,
+    }
+}
+
+pub fn ModelHikeProject.lock_policy(project: ModelHikeProject) -> Option<repokit.BloodLockPolicy> {
+    if !project.is_blood_package() { return .None }
+    let urls = Vec.new<str>()
+    let dependencies = project.dependencies()
+    for dependency in dependencies {
+        urls.push(dependency.canonical_repo_url())
+    }
+    .Some(repokit.BloodLockPolicy {
+        required_urls: urls,
+        require_manifest_tags: !dependencies.is_empty(),
+        reject_local_paths: true,
+    })
+}
+
+pub fn RegenTarget.projects(target: RegenTarget) -> Vec<ModelHikeProject> {
+    match target {
+        .Dsl => [ModelHikeProject.Core].to_vec(),
+        .Blueprints => [ModelHikeProject.Blueprints].to_vec(),
+        .Playground => [ModelHikeProject.Cli].to_vec(),
+        .All => [ModelHikeProject.Core, ModelHikeProject.Blueprints, ModelHikeProject.Cli].to_vec(),
+    }
+}
+
+pub fn DocsScript.parse(raw: str) -> Option<DocsScript> {
+    match raw {
+        "install" => .Some(.Install),
+        "check" => .Some(.Check),
+        "build" => .Some(.Build),
+        "dev" => .Some(.Dev),
+        "preview" => .Some(.Preview),
+        "smoke" => .Some(.Smoke),
+        "smoke:model" | "smoke-model" => .Some(.SmokeModel),
+        "smoke:lab" | "smoke-lab" => .Some(.SmokeLab),
+        "smoke:ui" | "smoke-ui" => .Some(.SmokeUi),
+        "smoke:playground" | "smoke-playground" => .Some(.SmokePlayground),
+        "verify" => .Some(.Verify),
+        _ => .None,
+    }
+}
+
+pub fn DocsScript.script_name(script: DocsScript) -> str {
+    match script {
+        .Install => "install",
+        .Check => "check",
+        .Build => "build",
+        .Dev => "dev",
+        .Preview => "preview",
+        .Smoke => "smoke",
+        .SmokeModel => "smoke:model",
+        .SmokeLab => "smoke:lab",
+        .SmokeUi => "smoke:ui",
+        .SmokePlayground => "smoke:playground",
+        .Verify => "verify",
+    }
+}

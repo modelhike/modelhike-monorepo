@@ -1,0 +1,11 @@
+namespace repokit
+
+// Tests for Git porcelain path parsing.
+
+test "porcelain parser handles status prefixes renames quotes and prefixes" {
+    let paths = porcelain_paths(" M packages/example/package.blood\nR  old name -> new name.txt\n?? \"quoted path.txt\"\n", "packages/example/")
+    assert paths.len() == 3u64
+    assert paths[0] == "packages/example/packages/example/package.blood"
+    assert paths[1] == "packages/example/new name.txt"
+    assert paths[2] == "packages/example/quoted path.txt"
+}

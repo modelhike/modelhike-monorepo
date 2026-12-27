@@ -1,0 +1,157 @@
+namespace repokit
+
+pub struct ProjectGraph {
+    pub projects: Vec<Project>,
+}
+
+pub struct ChangeSet {
+    pub paths: Vec<str>,
+}
+
+pub struct AffectedSet {
+    pub direct_ids: Vec<str>,
+    pub project_ids: Vec<str>,
+    pub watch_groups: Vec<str>,
+}
+
+pub fn ProjectGraph.of(move projects: Vec<Project>) -> ProjectGraph {
+    ProjectGraph { projects }
+}
+
+pub fn ChangeSet.from_paths(paths: [str]) -> ChangeSet {
+    ChangeSet { paths: paths.to_vec() }
+}
+
+pub fn AffectedSet.has_project(affected: AffectedSet, id: str) -> bool {
+    affected.project_ids.contains(id)
+}
+
+pub fn AffectedSet.has_watch_group(affected: AffectedSet, name: str) -> bool {
+    affected.watch_groups.contains(name)
+}
+
+pub fn AffectedSet.is_empty(affected: AffectedSet) -> bool {
+    affected.project_ids.is_empty() && affected.watch_groups.is_empty()
+}
+
+pub fn ProjectGraph.find(graph: ProjectGraph, id: str) -> Option<Project> {
+    for project in graph.projects {
+        if project.id == id { return .Some(project.clone()) }
+    }
+    .None
+}
+
+pub fn ProjectGraph.by_kind(graph: ProjectGraph, kind: ProjectKind) -> Vec<Project> {
+    let out = Vec.new<Project>()
+    for project in graph.projects {
+        if project.kind == kind { out.push(project.clone()) }
+    }
+    out
+}
+
+pub fn ProjectGraph.topological_order(graph: ProjectGraph) -> Vec<Project> {
+    let done = Vec.new<bool>()
+    let indegree = Vec.new<u64>()
+    for _ in graph.projects {
+        done.push(false)
+        indegree.push(0u64)
+    }
+    for i in 0..graph.projects.len() {
+        for dependency in graph.projects[i].depends_on {
+            if graph.find(dependency) is .Some(_) { indegree[i] += 1u64 }
+        }
+    }
+    let out = Vec.new<Project>()
+    while out.len() < graph.projects.len() {
+        let next: Option<u64> = .None
+        for i in 0..graph.projects.len() {
+            if !done[i] && indegree[i] == 0u64 {
+                next = .Some(i)
+                break
+            }
+        }
+        let .Some(index) = next else { break }
+        done[index] = true
+        out.push(graph.projects[index].clone())
+        let id = graph.projects[index].id
+        for i in 0..graph.projects.len() {
+            if done[i] { continue }
+            if graph.projects[i].depends_on.contains(id) && indegree[i] > 0u64 {
+                indegree[i] -= 1u64
+            }
+        }
+    }
+    for i in 0..graph.projects.len() {
+        if !done[i] { out.push(graph.projects[i].clone()) }
+    }
+    out
+}
+
+pub fn ProjectGraph.direct_dependents(graph: ProjectGraph, id: str) -> Vec<Project> {
+    let out = Vec.new<Project>()
+    for project in graph.projects {
+        if project.depends_on.contains(id) { out.push(project.clone()) }
+    }
+    out
+}
+
+fn propagate_ids(graph: ProjectGraph, direct_ids: Vec<str>) -> Vec<str> {
+    let selected = Vec.new<str>()
+    for project in graph.topological_order() {
+        if direct_ids.contains(project.id) {
+            if !selected.contains(project.id) { selected.push(project.id.clone()) }
+        } else {
+            for dependency in project.depends_on {
+                if selected.contains(dependency) {
+                    selected.push(project.id.clone())
+                    break
+                }
+            }
+        }
+    }
+    selected
+}
+
+pub fn ProjectGraph.transitive_dependents(graph: ProjectGraph, id: str) -> Vec<Project> {
+    let selected = propagate_ids(graph, [id.clone()].to_vec())
+    let out = Vec.new<Project>()
+    for project in graph.topological_order() {
+        if selected.contains(project.id) { out.push(project.clone()) }
+    }
+    out
+}
+
+pub fn ProjectGraph.match_path(graph: ProjectGraph, path: str) -> Option<Project> {
+    let normalized = normalize_path(path)
+    let found: Option<Project> = .None
+    let longest = 0u64
+    for project in graph.projects {
+        let candidate = normalize_path(project.path)
+        if path_is_within(normalized, candidate) && candidate.len() > longest {
+            longest = candidate.len()
+            found = .Some(project.clone())
+        }
+    }
+    found
+}
+
+pub fn ProjectGraph.select_affected(graph: ProjectGraph, changes: ChangeSet, watch_groups: Vec<WatchGroup>) -> AffectedSet {
+    let direct_ids = Vec.new<str>()
+    for path in changes.paths {
+        if graph.match_path(path) is .Some(project) {
+            if !direct_ids.contains(project.id) { direct_ids.push(project.id.clone()) }
+        }
+    }
+    let project_ids = propagate_ids(graph, direct_ids)
+    let matched_groups = Vec.new<str>()
+    for group in watch_groups {
+        for changed in changes.paths {
+            for watch_path in group.paths {
+                if path_is_within(normalize_path(changed), normalize_path(watch_path)) {
+                    if !matched_groups.contains(group.name) { matched_groups.push(group.name.clone()) }
+                }
+            }
+        }
+    }
+    AffectedSet { direct_ids, project_ids, watch_groups: matched_groups }
+}

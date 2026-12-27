@@ -1,0 +1,115 @@
+namespace repokit
+
+pub struct ScriptProject {
+    pub repository: Repository,
+    pub directory: str,
+    pub program: str,
+    pub script_prefix: Vec<str>,
+    pub install_args: Vec<str>,
+    pub forwarded_separator: str,
+}
+
+pub struct ScriptCommand {
+    pub project: ScriptProject,
+    pub script_name: str,
+    pub args: Vec<str>,
+}
+
+pub fn ScriptProject.custom(repository: Repository, directory: str, program: str) -> ScriptProject {
+    ScriptProject {
+        repository: Repository.at(repository.root),
+        directory: directory.clone(),
+        program: program.clone(),
+        script_prefix: Vec.new<str>(),
+        install_args: Vec.new<str>(),
+        forwarded_separator: "",
+    }
+}
+
+pub fn ScriptProject.bun(repository: Repository, directory: str) -> ScriptProject {
+    ScriptProject.custom(repository, directory, "bun")
+        .with_script_prefix(["run"])
+        .with_install_args(["install", "--frozen-lockfile"])
+        .with_forwarded_separator("--")
+}
+
+pub fn ScriptProject.npm(repository: Repository, directory: str) -> ScriptProject {
+    ScriptProject.custom(repository, directory, "npm")
+        .with_script_prefix(["run"])
+        .with_install_args(["ci"])
+        .with_forwarded_separator("--")
+}
+
+pub fn ScriptProject.pnpm(repository: Repository, directory: str) -> ScriptProject {
+    ScriptProject.custom(repository, directory, "pnpm")
+        .with_script_prefix(["run"])
+        .with_install_args(["install", "--frozen-lockfile"])
+        .with_forwarded_separator("--")
+}
+
+pub fn ScriptProject.with_script_prefix(move project: ScriptProject, args: [str]) -> ScriptProject {
+    project.script_prefix = args.to_vec()
+    project
+}
+
+pub fn ScriptProject.with_install_args(move project: ScriptProject, args: [str]) -> ScriptProject {
+    project.install_args = args.to_vec()
+    project
+}
+
+pub fn ScriptProject.with_forwarded_separator(move project: ScriptProject, separator: str) -> ScriptProject {
+    project.forwarded_separator = separator.clone()
+    project
+}
+
+pub fn ScriptProject.directory_path(project: ScriptProject) -> str {
+    project.repository.path(project.directory)
+}
+
+pub fn ScriptProject.command(project: ScriptProject, label: str) -> Command {
+    project.repository.command(label, project.program).in_dir(project.directory_path())
+}
+
+pub fn ScriptProject.install_command(project: ScriptProject) -> Command {
+    project.command("install project dependencies").with_args(project.install_args)
+}
+
+pub fn ScriptProject.script(project: ScriptProject, name: str) -> ScriptCommand {
+    ScriptCommand {
+        project: ScriptProject {
+            repository: Repository.at(project.repository.root),
+            directory: project.directory.clone(),
+            program: project.program.clone(),
+            script_prefix: project.script_prefix.clone(),
+            install_args: project.install_args.clone(),
+            forwarded_separator: project.forwarded_separator.clone(),
+        },
+        script_name: name.clone(),
+        args: Vec.new<str>(),
+    }
+}
+
+pub fn ScriptCommand.with_args(move command: ScriptCommand, args: [str]) -> ScriptCommand {
+    command.args = args.to_vec()
+    command
+}
+
+pub fn ScriptCommand.command(command: ScriptCommand) -> Command {
+    let args = Vec.new<str>()
+    for i in 0..command.project.script_prefix.len() {
+        args.push(command.project.script_prefix[i].clone())
+    }
+    args.push(command.script_name.clone())
+    if !command.args.is_empty() && !command.project.forwarded_separator.is_empty() {
+        args.push(command.project.forwarded_separator.clone())
+    }
+    for i in 0..command.args.len() {
+        args.push(command.args[i].clone())
+    }
+    command.project.command("project script ${command.script_name}")
+        .with_args(args)
+}
+
+pub fn ScriptCommand.run(command: ScriptCommand) -> u8 needs { ProcessStdioEnv } fails { std.sys.IoError } {
+    command.command().run()?
+}

@@ -1,0 +1,49 @@
+namespace repokit
+
+pub struct Monorepo {
+    pub repository: Repository,
+    pub graph: ProjectGraph,
+    pub watch_groups: Vec<WatchGroup>,
+}
+
+pub fn Monorepo.new(move repository: Repository, move graph: ProjectGraph, move watch_groups: Vec<WatchGroup>) -> Monorepo {
+    Monorepo { repository, graph, watch_groups }
+}
+
+pub fn Monorepo.resolve(move monorepo: Monorepo) -> Monorepo needs { std.sys.Fs } fails { std.sys.IoError } {
+    monorepo.repository = monorepo.repository.resolve()?
+    monorepo
+}
+
+pub fn Monorepo.project_dir(monorepo: Monorepo, project: Project) -> str {
+    monorepo.repository.path(project.path)
+}
+
+pub fn Monorepo.collect_changes(monorepo: Monorepo) -> ChangeSet needs { FsProcessEnv } fails { std.sys.IoError } {
+    let paths = monorepo.repository.git().changed_paths("")?
+    for project in monorepo.graph.projects {
+        if !project.is_submodule { continue }
+        let directory = monorepo.project_dir(project)
+        if std.sys.Fs.exists(std.path.join(directory, ".git"))? {
+            let prefix = if project.path.ends_with("/") { project.path.clone() } else { "${project.path}/" }
+            for path in GitRepo.at(directory).changed_paths(prefix)? {
+                if !paths.contains(path) { paths.push(path.clone()) }
+            }
+        }
+    }
+    ChangeSet { paths }
+}
+
+pub fn Monorepo.affected(monorepo: Monorepo) -> AffectedSet needs { FsProcessEnv } fails { std.sys.IoError } {
+    monorepo.graph.select_affected(monorepo.collect_changes()?, monorepo.watch_groups)
+}
+
+pub fn Monorepo.blood_workspace(monorepo: Monorepo, workspace_dir: str) -> BloodWorkspace {
+    let members = Vec.new<BloodMember>()
+    for project in monorepo.graph.topological_order() {
+        if project.kind == .BloodPackage {
+            members.push(BloodMember { dir: project.dir_name.clone(), package_name: project.name.clone() })
+        }
+    }
+    BloodWorkspace.at(monorepo.repository, workspace_dir, move members)
+}

@@ -1,0 +1,103 @@
+namespace repokit
+
+// Blood package manifest parsing and workspace overlay rewriting.
+// Rewriting is intentionally line-based and preserves untouched text byte-for-byte.
+
+pub struct BloodManifest {
+    pub text: str,
+}
+
+pub fn BloodManifest.from(text: str) -> BloodManifest {
+    BloodManifest { text: text.clone() }
+}
+
+pub fn BloodManifest.version(manifest: BloodManifest) -> Option<str> {
+    package_version(manifest.text)
+}
+
+pub fn BloodManifest.rewrite_for_workspace(manifest: BloodManifest, local_paths: Vec<(str, str)>) -> str {
+    rewrite_manifest(manifest.text, local_paths)
+}
+
+/// Extracts the dependency name from a Blood `Dep { name: "..." }` line.
+pub fn dep_name(line: str) -> Option<str> {
+    let marker = "Dep { name: \""
+    let start = try { std.text.split_once(line, marker)? } catch { std.NotFound { .. } => return .None }
+    let end = try { std.text.split_once(start.after, "\"")? } catch { std.NotFound { .. } => return .None }
+    .Some(end.before)
+}
+
+/// Looks up the local workspace path for a dependency name.
+pub fn local_path_for(name: str, local_paths: Vec<(str, str)>) -> Option<str> {
+    for pair in local_paths {
+        if pair.0 == name { return .Some(pair.1.clone()) }
+    }
+    .None
+}
+
+/// Rewrites a matching `.Git` dependency line to a `.Path` dependency.
+/// Returns `.None` for non-matching lines so callers preserve them verbatim.
+pub fn rewrite_dep_line(line: str, local_paths: Vec<(str, str)>) -> Option<str> {
+    let trimmed = std.text.trim_start(line)
+    if !trimmed.starts_with("Dep { name: \"") { return .None }
+    if !std.text.contains(line, "source: .Git") { return .None }
+    let name = dep_name(line) ?? { return .None }
+    let path = local_path_for(name, local_paths) ?? { return .None }
+    let indent_len = line.len() - trimmed.len()
+    let indent = line[0..indent_len]
+    .Some("${indent}Dep { name: \"${name}\", source: .Path { path: \"${path}\" } }")
+}
+
+/// Applies workspace-overlay rewrites to a package manifest: removes member-level `toolchain:` lines and converts known sibling `.Git` dependencies to `.Path`.
+pub fn rewrite_manifest(text: str, local_paths: Vec<(str, str)>) -> str {
+    let out = ""
+    let lines = std.text.split(text, "\n")
+    for i in 0..lines.len() {
+        let line = lines[i]
+        let is_last = i + 1u64 == lines.len()
+        if std.text.trim_start(line).starts_with("toolchain:") { continue }
+        if rewrite_dep_line(line, local_paths) is .Some(rewritten) {
+            out.push(rewritten)
+        } else {
+            out.push(line)
+        }
+        if !is_last { out.push("\n") }
+    }
+    out
+}
+
+/// Returns the text between the first pair of double quotes in `text`.
+pub fn first_quoted(text: str) -> Option<str> {
+    let start = try { std.text.split_once(text, "\"")? } catch { std.NotFound { .. } => return .None }
+    let end = try { std.text.split_once(start.after, "\"")? } catch { std.NotFound { .. } => return .None }
+    .Some(end.before)
+}
+
+/// Extracts the git tag declared on a Blood `.Git` dependency line.
+pub fn dependency_tag(line: str) -> Option<str> {
+    if !std.text.contains(line, "source: .Git") { return .None }
+    let start = try { std.text.split_once(line, "tag: \"")? } catch { std.NotFound { .. } => return .None }
+    let end = try { std.text.split_once(start.after, "\"")? } catch { std.NotFound { .. } => return .None }
+    .Some(end.before)
+}
+
+/// Returns the git tag declared for the manifest line naming `url`.
+pub fn dependency_tag_for_url(manifest: str, url: str) -> Option<str> {
+    for line in manifest.lines() {
+        if std.text.contains(line, url) && std.text.contains(line, "source: .Git") {
+            return dependency_tag(line)
+        }
+    }
+    .None
+}
+
+/// Reads the quoted `version:` field from a Blood package manifest.
+pub fn package_version(manifest: str) -> Option<str> {
+    for line in manifest.lines() {
+        let trimmed = std.text.trim_start(line)
+        if trimmed.starts_with("version:") {
+            if first_quoted(trimmed) is .Some(version) { return .Some(version) }
+        }
+    }
+    .None
+}

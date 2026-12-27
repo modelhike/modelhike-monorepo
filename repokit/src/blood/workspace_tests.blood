@@ -1,0 +1,122 @@
+namespace repokit
+
+fn fixture_members() -> Vec<BloodMember> {
+    [
+        BloodMember { dir: "alpha", package_name: "alpha" },
+        BloodMember { dir: "beta", package_name: "beta" },
+    ].to_vec()
+}
+
+fn write_fixture_manifest(root: str, member: BloodMember) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = std.path.join(std.path.join(root, "src"), member.dir)
+    std.sys.Fs.make_dir_all(dir)?
+    let text = "Package {\n    name: \"${member.package_name}\"\n    version: \"0.1.0\"\n    toolchain: \"0.0.25\"\n    deps: [\n        Dep { name: \"alpha\", source: .Git { url: \"https://example.invalid/alpha.git\", tag: \"v0.1.0\" } }\n    ]\n}\n"
+    std.sys.write_text(std.path.join(dir, "package.blood"), text)?
+    text
+}
+
+fn fixture_workspace(root: str) -> BloodWorkspace {
+    BloodWorkspace.at(Repository.at(root), "src", fixture_members())
+}
+
+test "workspace local paths map dependency names to sibling directories" {
+    let paths = fixture_workspace("/repo").local_paths()
+    assert paths.len() == 2u64
+    assert paths[0].0 == "alpha"
+    assert paths[0].1 == "../alpha"
+    assert paths[1].0 == "beta"
+    assert paths[1].1 == "../beta"
+}
+
+test "workspace commands compose typed Blood commands into a plan" {
+    let workspace = fixture_workspace("/repo")
+    let alpha = workspace.blood("test alpha", "alpha").with_args(["test", "."])
+    let beta = workspace.blood("test beta", "beta")
+        .with_args(["test", "."])
+        .with_env(env { e => e.set("X", "1") })
+    let plan = workspace.plan().then(alpha).then(beta)
+    assert !plan.is_empty()
+    assert workspace.test_member("alpha").args == ["test", "."].to_vec()
+    assert workspace.test(true).args == ["test"].to_vec()
+    assert workspace.check().args == ["check"].to_vec()
+    assert workspace.lint().args == ["lint"].to_vec()
+    assert workspace.test(true).env.get("BLOOD_NO_VERDICT_CACHE") == .Some("1")
+}
+
+test "workspace overlay rewrites and restores manifests byte for byte" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        let root = "/repo"
+        let workspace = fixture_workspace(root)
+        std.sys.Fs.make_dir_all(std.path.join(root, ".git"))?
+        let originals = Vec.new<str>()
+        for member in workspace.members { originals.push(write_fixture_manifest(root, member)?) }
+
+        assert workspace.overlay_on()?
+        assert workspace.overlay_status()? == .Active(.Persistent)
+        assert !workspace.overlay_on()?
+        for member in workspace.members {
+            let rewritten = std.sys.Fs.read_text(workspace.manifest_path(member.dir))?
+            assert !rewritten.contains("toolchain:")
+            assert rewritten.contains("Dep { name: \"alpha\", source: .Path { path: \"../alpha\" } }")
+        }
+        assert workspace.overlay_off()?
+        for i in 0..workspace.members.len() {
+            assert std.sys.Fs.read_text(workspace.manifest_path(workspace.members[i].dir))? == originals[i]
+        }
+        assert !std.sys.Fs.exists(workspace.overlay().state_dir)?
+        assert workspace.overlay_status()? == .Inactive
+    }
+}
+
+test "interrupted workspace overlay state is restored before a new run" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        let root = "/repo"
+        let workspace = fixture_workspace(root)
+        std.sys.Fs.make_dir_all(std.path.join(root, ".git"))?
+        let originals = Vec.new<str>()
+        for member in workspace.members { originals.push(write_fixture_manifest(root, member)?) }
+        assert workspace.overlay_on()?
+        std.sys.Fs.remove(workspace.overlay().session_path())?
+        assert workspace.overlay_status()? == .Interrupted
+        assert workspace.overlay_on()?
+        assert workspace.overlay_status()? == .Active(.Persistent)
+        assert workspace.overlay_off()?
+        for i in 0..workspace.members.len() {
+            assert std.sys.Fs.read_text(workspace.manifest_path(workspace.members[i].dir))? == originals[i]
+        }
+    }
+}
+
+test "workspace honors a non-default workspace directory" {
+    let workspace = BloodWorkspace.at(
+        Repository.at("/repo"),
+        "packages",
+        [BloodMember { dir: "one", package_name: "one" }].to_vec(),
+    )
+    assert workspace.root_dir() == "/repo/packages"
+    assert workspace.member_dir("one") == "/repo/packages/one"
+    assert workspace.manifest_path("one") == "/repo/packages/one/package.blood"
+}
+
+test "workspace resolves its repository root" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/repo/src")?
+        let workspace = BloodWorkspace.at(
+            Repository.at("/repo"),
+            "src",
+            [BloodMember { dir: "one", package_name: "one" }].to_vec(),
+        ).resolve()?
+        assert workspace.repository.root == std.sys.Fs.resolve("/repo")?
+        assert workspace.root_dir() == std.path.join(workspace.repository.root, "src")
+    }
+}
+
+test "workspace can read configured compatibility headers" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        std.sys.Fs.make_dir_all("/repo/.git")?
+        let workspace = fixture_workspace("/repo").with_compat_headers(["legacy-workspace-v1"])
+        std.sys.Fs.make_dir_all(workspace.overlay().state_dir)?
+        std.sys.write_text(workspace.overlay().session_path(), "legacy-workspace-v1\npid=1\n")?
+        assert workspace.overlay_status()? == .Active(.Persistent)
+    }
+}

@@ -1,0 +1,107 @@
+namespace repokit
+
+// Isolated Blood package-lock generation reusable by package-maintenance tools.
+
+pub struct BloodLockPolicy {
+    pub required_urls: Vec<str>,
+    pub require_manifest_tags: bool,
+    pub reject_local_paths: bool,
+}
+
+pub fn BloodLockPolicy.validate_manifest(policy: BloodLockPolicy, manifest_text: str) -> Option<str> {
+    if policy.reject_local_paths && std.text.contains(manifest_text, "source: .Path") {
+        return .Some("manifest contains a local path dependency")
+    }
+    for url in policy.required_urls {
+        if !std.text.contains(manifest_text, "url: \"${url}\"") {
+            return .Some("manifest is missing a required dependency URL")
+        }
+    }
+    .None
+}
+
+pub fn BloodLockPolicy.validate_lock(policy: BloodLockPolicy, manifest_text: str, lock_text: str) -> Option<str> {
+    if policy.reject_local_paths {
+        for marker in ["file:", "/Users/", "../", "/private/", "/tmp/"] {
+            if std.text.contains(lock_text, marker) {
+                return .Some("lock contains a local dependency path")
+            }
+        }
+    }
+    for url in policy.required_urls {
+        if !std.text.contains(lock_text, "url: \"${url}\"") {
+            return .Some("lock is missing a required dependency URL")
+        }
+    }
+    if policy.require_manifest_tags {
+        for url in policy.required_urls {
+            let .Some(tag) = dependency_tag_for_url(manifest_text, url) else {
+                return .Some("manifest dependency is missing a git tag")
+            }
+            if !std.text.contains(lock_text, "ref: \"refs/tags/${tag}\"") {
+                return .Some("lock dependency tag does not match the manifest")
+            }
+        }
+    }
+    .None
+}
+
+/// One Blood package whose lock should be generated without modifying its checkout.
+pub struct BloodPackageLock {
+    /// Repository containing the package.
+    pub repository: Repository,
+    /// Package directory, absolute or relative to the repository root.
+    pub package_directory: str,
+    /// Short name used for command labels and scratch paths.
+    pub package_name: str,
+}
+
+/// Result of running `blood pkg lock` in an isolated manifest copy.
+pub struct BloodPackageLockResult {
+    /// Child exit code, or one when Blood did not produce a lock file.
+    pub code: u8,
+    /// Generated lock contents, empty on failure.
+    pub lock_text: str,
+    /// Generic failure detail when generation itself did not complete.
+    pub error: str,
+}
+
+/// Creates an isolated lock-generation action.
+pub fn BloodPackageLock.at(repository: Repository, package_directory: str, package_name: str) -> BloodPackageLock {
+    BloodPackageLock {
+        repository: Repository.at(repository.root),
+        package_directory: package_directory.clone(),
+        package_name: package_name.clone(),
+    }
+}
+
+/// Returns the package manifest path.
+pub fn BloodPackageLock.manifest_path(lock: BloodPackageLock) -> str {
+    std.path.join(root_relative(lock.repository.root, lock.package_directory), "package.blood")
+}
+
+/// Generates a lock in a PID-scoped temporary package copy and returns its text.
+pub fn BloodPackageLock.generate(lock: BloodPackageLock) -> BloodPackageLockResult needs { Tooling } fails { std.sys.IoError, std.Malformed } {
+    let manifest = lock.manifest_path()
+    let scratch = lock.repository.path(".git/repokit-lock-${lock.package_name}-${std.sys.Process.pid()}")
+    let _ = remove_tree_if_exists(scratch)?
+    std.sys.Fs.make_dir_all(scratch)?
+    errdefer { let _ = try std.sys.Fs.remove_tree(scratch); }
+    copy_bytes_if_changed(manifest, std.path.join(scratch, "package.blood"))?
+
+    let code = Repository.at(scratch).blood("generate ${lock.package_name} package lock")
+        .with_args(["pkg", "lock"])
+        .run()?
+    if code != 0u8 {
+        std.sys.Fs.remove_tree(scratch)?
+        return BloodPackageLockResult { code, lock_text: "", error: "" }
+    }
+    let generated = std.path.join(scratch, "package.lock")
+    if !std.sys.Fs.exists(generated)? {
+        std.sys.Fs.remove_tree(scratch)?
+        return BloodPackageLockResult { code: 1u8, lock_text: "", error: "blood pkg lock did not produce package.lock" }
+    }
+    let text = std.sys.Fs.read_text(generated)?
+    std.sys.Fs.remove_tree(scratch)?
+    BloodPackageLockResult { code: 0u8, lock_text: text, error: "" }
+}

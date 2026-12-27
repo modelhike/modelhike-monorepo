@@ -1,0 +1,66 @@
+namespace devtools
+
+test "package lock policy rejects local paths and requires manifest refs" {
+    let .Some(policy) = ModelHikeProject.Core.lock_policy() else { assert false; return }
+    let manifest = "Dep { name: \"regex_builder\", source: .Git { url: \"https://github.com/modelhike/regex_builder.git\", tag: \"v0.3.0\" } }"
+    let good = "Lock {\n  deps: [\n    LockedDep {\n      url: \"https://github.com/modelhike/regex_builder.git\"\n      ref: \"refs/tags/v0.3.0\"\n    }\n  ]\n}\n"
+    assert policy.validate_lock(manifest, good) is .None
+    assert policy.validate_lock(manifest, std.text.replace(good, "refs/tags/v0.3.0", "refs/tags/v0.2.0")) is .Some(_)
+    assert policy.validate_lock(manifest, "file:/Users/example/../x") is .Some(_)
+}
+
+test "container release uses the declared tools workspace command" {
+    let builder = ModelHikeMonorepo.at("/repo").pipeline()
+        .linux_builder("/out", "/tmp/build", "0.4.0", true, "4", "4G")
+    let spec = builder.spec
+    let script = builder.render_script("modelhike-0.4.0-linux-arm64.tar.gz")
+    assert spec.build_command == "/opt/blood/blood run devtools.main -- release-artifact --out /out --root /workspace"
+    assert spec.workdir_in_container == "/workspace/tools"
+    assert spec.snapshot_excludes == [
+        "./.git",
+        "./.blood",
+        "./src/.blood",
+        "./src/*/.blood",
+        "./tools/.blood",
+        "./repokit/.blood",
+        "./src/*/bin",
+        "./bin",
+        "./web/website-docs-markdoc/node_modules",
+        "./web/website-docs-markdoc/out",
+        "./web/website-docs-markdoc/.build",
+        "./ecosystem/release/dist",
+        "./ecosystem/release/.cache",
+    ].to_vec()
+    assert script.contains("cd '/workspace/tools'")
+    assert script.contains("mkdir -p /workspace/.git")
+    assert script.contains("modelhike-0.4.0-linux-arm64.tar.gz")
+    assert script.contains("mkdir -p /tmp/verify")
+    assert script.contains("devtester")
+    assert script.contains("*'validate: valid=true'*")
+}
+
+test "container script renders shell quoting without Blood escapes" {
+    let script = ModelHikeMonorepo.at("/repo").pipeline()
+        .linux_builder("/out", "/tmp/build", "0.4.0", false, "4", "4G")
+        .render_script("modelhike-0.4.0-linux-arm64.tar.gz")
+    assert !script.contains("\\\"")
+    assert script.contains("while [ \"$$attempt\" -le 3 ]; do")
+    assert script.contains("attempt=$$((attempt + 1))")
+    assert !script.contains("verify_output=")
+}
+
+test "Homebrew formula is resolved through the project model" {
+    let path = std.path.join(ModelHikeProject.HomebrewTap.repo_path(), "Formula/modelhike.rb")
+    assert path == "ecosystem/homebrew/Formula/modelhike.rb"
+}
+
+test "resolve dist dir creates and resolves the default and explicit output" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/repo")?
+        let repository = repokit.Repository.at("/repo")
+        let default_dir = resolve_dist_dir(repository, "")?
+        assert default_dir == std.sys.Fs.resolve("/repo/ecosystem/release/dist")?
+        let explicit = resolve_dist_dir(repository, "artifacts")?
+        assert explicit == std.sys.Fs.resolve("/repo/artifacts")?
+    }
+}

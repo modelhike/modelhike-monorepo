@@ -1,0 +1,158 @@
+namespace devtools
+
+pub struct PipelineOptions {
+    pub out: str,
+    pub verify: bool,
+    pub skip_macos: bool,
+}
+
+pub struct ModelHikeReleasePipeline {
+    pub monorepo: ModelHikeMonorepo,
+    pub runtime: repokit.ContainerRuntime,
+    pub toolchain: repokit.BloodToolchain,
+}
+
+pub fn ModelHikeReleasePipeline.at(monorepo: ModelHikeMonorepo) -> ModelHikeReleasePipeline {
+    let repository = monorepo.repository()
+    let cache_root = repository.path("ecosystem/release/.cache/blood-0.0.25")
+    ModelHikeReleasePipeline {
+        monorepo: monorepo.clone(),
+        runtime: repokit.ContainerRuntime { repository: repository.clone(), log_prefix: "release-pipeline" },
+        toolchain: repokit.BloodToolchain {
+            repository,
+            cache_root,
+            version: "0.0.25",
+            log_prefix: "release-pipeline",
+        },
+    }
+}
+
+pub fn ModelHikeReleasePipeline.linux_builder(pipeline: ModelHikeReleasePipeline, output: str, temp: str, version: str, verify: bool, cpus: str, memory: str) -> repokit.LinuxContainerBuilder {
+    let docs = ModelHikeProject.Docs.repo_path()
+    repokit.LinuxContainerBuilder {
+        spec: repokit.LinuxContainerSpec {
+            repository: pipeline.monorepo.repository(),
+            output_dir: output.clone(),
+            temp_dir: temp.clone(),
+            product: "modelhike",
+            version: version.clone(),
+            cpus: cpus.clone(),
+            memory: memory.clone(),
+            snapshot_excludes: [
+                "./.git",
+                "./.blood",
+                "./src/.blood",
+                "./src/*/.blood",
+                "./tools/.blood",
+                "./repokit/.blood",
+                "./src/*/bin",
+                "./bin",
+                "./${docs}/node_modules",
+                "./${docs}/out",
+                "./${docs}/.build",
+                "./ecosystem/release/dist",
+                "./ecosystem/release/.cache",
+            ].to_vec(),
+            workdir_in_container: "/workspace/tools",
+            build_command: "/opt/blood/blood run devtools.main -- release-artifact --out /out --root /workspace",
+            verify_args: "devtester",
+            verify_expected: "validate: valid=true",
+            verify,
+            log_prefix: "release-pipeline",
+        },
+    }
+}
+
+pub fn ModelHikeReleasePipeline.run(pipeline: ModelHikeReleasePipeline, options: PipelineOptions) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let manager = pipeline.monorepo.release()
+    let repository = pipeline.monorepo.repository().resolve()?
+    let platform = repokit.TargetPlatform.detect_host(repository)? ?? {
+        std.sys.Stdio.eprintln("release-pipeline requires macOS on Apple silicon")
+        return 1u8
+    }
+    if platform.platform != "macos-arm64" {
+        std.sys.Stdio.eprintln("release-pipeline requires macOS on Apple silicon")
+        return 1u8
+    }
+    let .Some(version) = pipeline.monorepo.package_version(.Cli)? else {
+        std.sys.Stdio.eprintln("release-pipeline: could not read CLI package version")
+        return 1u8
+    }
+    let output = resolve_dist_dir(repository, options.out)?
+    let temp_root = repokit.temp_dir()
+    let temp = std.path.join(temp_root, "modelhike-release-pipeline-${std.sys.Process.pid()}")
+    let _ = repokit.remove_tree_if_exists(temp)?
+    std.sys.Fs.make_dir_all(temp)?
+    errdefer { let _ = try std.sys.Fs.remove_tree(temp); }
+
+    let runtime = pipeline.runtime.clone()
+    let ready = runtime.ensure_ready()?
+    if ready != 0u8 { return ready }
+    if !options.skip_macos {
+        if pipeline.toolchain.resolve_host(repokit.BloodToolchainTarget {
+            platform: "macos-arm64",
+            archive_sha256: "d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566",
+        })? is .None {
+            std.sys.Stdio.eprintln("release-pipeline: host Blood is not version 0.0.25")
+            return 1u8
+        }
+    }
+    let .Some(linux_arm64) = pipeline.toolchain.ensure_cached(repokit.BloodToolchainTarget {
+        platform: "linux-arm64",
+        archive_sha256: "68a0dd09f4386ee8a39c4120857e015fc94afa1830ca98341bb7a0fb294b2249",
+    })? else {
+        std.sys.Stdio.eprintln("release-pipeline: could not prepare Blood for linux-arm64")
+        return 1u8
+    }
+    let .Some(linux_x86_64) = pipeline.toolchain.ensure_cached(repokit.BloodToolchainTarget {
+        platform: "linux-x86_64",
+        archive_sha256: "0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84",
+    })? else {
+        std.sys.Stdio.eprintln("release-pipeline: could not prepare Blood for linux-x86_64")
+        return 1u8
+    }
+    let rosetta = runtime.ensure_rosetta()?
+    if rosetta != 0u8 { return rosetta }
+
+    let cpus = std.sys.Env.var_non_empty("CONTAINER_CPUS") ?? "4"
+    let memory = std.sys.Env.var_non_empty("CONTAINER_MEMORY") ?? "4G"
+    let builder = pipeline.linux_builder(output, temp, version, options.verify, cpus, memory)
+
+    if !options.skip_macos {
+        let code = manager.build_artifact(output)?
+        if code != 0u8 { return code }
+        if options.verify {
+            let archive = std.path.join(output, "modelhike-${version}-macos-arm64.tar.gz")
+            let verify_args = Vec.new<str>()
+            verify_args.push(builder.spec.verify_args.clone())
+            if !repokit.verify_archive_command(
+                archive,
+                std.path.join(temp, "verify-macos"),
+                "modelhike",
+                verify_args,
+                builder.spec.verify_expected,
+            )? {
+                std.sys.Stdio.eprintln("release-pipeline: macOS artifact verification failed")
+                return 1u8
+            }
+        }
+    }
+    for target in [
+        repokit.LinuxContainerTarget {
+            container_arch: "arm64",
+            platform: "linux-arm64",
+            blood_dir: linux_arm64,
+        },
+        repokit.LinuxContainerTarget {
+            container_arch: "amd64",
+            platform: "linux-x86_64",
+            blood_dir: linux_x86_64,
+        },
+    ].to_vec() {
+        let code = builder.build(target)?
+        if code != 0u8 { return code }
+    }
+    std.sys.Fs.remove_tree(temp)?
+    std.sys.Stdio.write_out(std.bytes.of_str("release-pipeline: artifacts in ${output}\n"))?
+    0u8
+}

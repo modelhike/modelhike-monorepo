@@ -1,0 +1,126 @@
+namespace repokit
+
+/// Inputs for packaging one already-built release executable.
+pub struct ReleaseArtifact {
+    /// Repository context used for packaging commands.
+    pub repository: Repository,
+    /// Product slug used in archive names and executable filenames.
+    pub product: str,
+    /// Release version without a leading `v`.
+    pub version: str,
+    /// Target-specific archive metadata.
+    pub platform: TargetPlatform,
+    /// Directory containing the built executable and staged license.
+    pub staging_dir: str,
+    /// Directory where the archive is published.
+    pub output_dir: str,
+    /// Source license copied into the staging directory before packaging.
+    pub license_source: str,
+    /// Destination checksum file, typically `SHA256SUMS.txt` in `output_dir`.
+    pub checksum_file: str,
+}
+
+/// Result of a release artifact package action.
+pub struct ReleaseArtifactResult {
+    /// Child-process exit code; zero means the archive and checksum were published.
+    pub code: u8,
+    /// Final archive path.
+    pub archive_path: str,
+    /// Checksum file updated by the package action.
+    pub checksum_file: str,
+    /// SHA-256 of the final archive, or empty when packaging failed.
+    pub sha256: str,
+    /// Generic detail for setup failures such as a missing ZIP utility.
+    pub message: str,
+}
+
+/// Returns the executable path expected inside this artifact's staging directory.
+pub fn ReleaseArtifact.binary_path(artifact: ReleaseArtifact) -> str {
+    std.path.join(artifact.staging_dir, artifact.platform.executable_name(artifact.product))
+}
+
+/// Returns the staged license path.
+pub fn ReleaseArtifact.license_path(artifact: ReleaseArtifact) -> str {
+    std.path.join(artifact.staging_dir, "LICENSE")
+}
+
+/// Returns the final archive path.
+pub fn ReleaseArtifact.archive_path(artifact: ReleaseArtifact) -> str {
+    std.path.join(artifact.output_dir, artifact.platform.archive_name(artifact.product, artifact.version))
+}
+
+fn artifact_failure(artifact: ReleaseArtifact, code: u8, message: str) -> ReleaseArtifactResult {
+    ReleaseArtifactResult {
+        code,
+        archive_path: artifact.archive_path(),
+        checksum_file: artifact.checksum_file.clone(),
+        sha256: "",
+        message: message.clone(),
+    }
+}
+
+/// Normalizes staged file timestamps, creates the platform archive, and updates its SHA-256 entry.
+pub fn ReleaseArtifact.package(artifact: ReleaseArtifact) -> ReleaseArtifactResult needs { FsProcessEnv, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let repository = artifact.repository
+    let binary = artifact.binary_path()
+    let license = artifact.license_path()
+    let archive = artifact.archive_path()
+    std.sys.Fs.make_dir_all(artifact.output_dir)?
+    copy_bytes_if_changed(artifact.license_source, license)?
+
+    // Normalize file metadata before archiving so identical payloads produce stable artifacts.
+    let touch_code = repository.command("normalize release timestamps", "touch")
+        .with_args(["-t", "197001010000.00", binary.clone(), license.clone()])
+        .with_env(env { e => e.set("TZ", "UTC") })
+        .run()?
+    if touch_code != 0u8 {
+        return artifact_failure(artifact, touch_code, "")
+    }
+
+    let _ = remove_file_if_exists(archive)?
+    let archive_code = if artifact.platform.format == .TarGz {
+        let tar_path = tar_path_for_gzip_archive(archive)
+        let tar_args = tar_ownership_args(artifact.platform.platform)
+        tar_args.push("-cf")
+        tar_args.push(tar_path.clone())
+        tar_args.push("-C")
+        tar_args.push(artifact.staging_dir.clone())
+        tar_args.push(artifact.platform.executable_name(artifact.product))
+        tar_args.push("LICENSE")
+        let tar_code = repository.command("create release tar", "tar").with_args(tar_args).run()?
+        if tar_code != 0u8 {
+            tar_code
+        } else {
+            repository.command("compress deterministic release tar", "gzip")
+                .with_args(["-n", "-f", tar_path.clone()])
+                .run()?
+        }
+    } else {
+        if command_exists("zip", artifact.staging_dir) {
+            repository.command("create release zip", "zip")
+                .in_dir(artifact.staging_dir)
+                .with_args([
+                    "-q", "-X", archive.clone(),
+                    artifact.platform.executable_name(artifact.product), "LICENSE",
+                ])
+                .run()?
+        } else if command_exists("powershell", artifact.staging_dir) || command_exists("pwsh", artifact.staging_dir) {
+            let powershell = compress_archive_powershell_script(binary, license, archive)
+            let program = if command_exists("powershell", artifact.staging_dir) { "powershell" } else { "pwsh" }
+            repository.command("create release zip with PowerShell", program)
+                .in_dir(artifact.staging_dir)
+                .with_args(["-NoProfile", "-Command", powershell])
+                .run()?
+        } else {
+            return artifact_failure(artifact, 1u8, "need zip, powershell, or pwsh to create ${artifact.platform.archive_name(artifact.product, artifact.version)}")
+        }
+    }
+    if archive_code != 0u8 {
+        return artifact_failure(artifact, archive_code, "")
+    }
+
+    let hash = sha256_bytes_hex(std.sys.Fs.read(archive)?)
+    let _ = ChecksumFile.at(artifact.checksum_file)
+        .upsert(artifact.platform.archive_name(artifact.product, artifact.version), hash)?
+    ReleaseArtifactResult { code: 0u8, archive_path: archive, checksum_file: artifact.checksum_file.clone(), sha256: hash, message: "" }
+}

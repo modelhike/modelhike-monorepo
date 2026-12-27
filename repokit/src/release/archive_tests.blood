@@ -1,0 +1,24 @@
+namespace repokit
+
+// Tests for archive parsing, tar/PowerShell helpers, and archive verification.
+
+test "blood_archive_root parses flat and nested archives" {
+    assert blood_archive_root("blood\nblood-dev\n") == .Some("")
+    assert blood_archive_root("./blood-0.0.25/blood\n./blood-0.0.25/blood-dev\n") == .Some("blood-0.0.25")
+    assert blood_archive_root("README.md\n") is .None
+}
+
+test "tar_path_for_gzip_archive strips only the gzip suffix" {
+    assert tar_path_for_gzip_archive("/tmp/example.tar.gz") == "/tmp/example.tar"
+    assert tar_path_for_gzip_archive("/tmp/example.zip") == "/tmp/example.zip"
+}
+
+test "powershell archive script quotes paths" {
+    let script = compress_archive_powershell_script("C:/tmp/o'clock/example.exe", "C:/tmp/LICENSE", "C:/out/example.zip")
+    assert script == "Compress-Archive -LiteralPath 'C:/tmp/o''clock/example.exe','C:/tmp/LICENSE' -DestinationPath 'C:/out/example.zip' -Force"
+}
+
+test "tar ownership args match bsdtar and GNU tar" {
+    assert tar_ownership_args("macos-arm64") == ["--uid", "0", "--gid", "0", "--numeric-owner"].to_vec()
+    assert tar_ownership_args("linux-arm64") == ["--owner", "0", "--group", "0", "--numeric-owner"].to_vec()
+}

@@ -30,7 +30,7 @@ than published from a ModelHike repository. Generated output stays out of Git:
 
 | Platform | Method | Notes |
 |---|---|---|
-| macOS 15+ arm64 | Homebrew | `ecosystem/homebrew` builds from source and pins Blood 0.0.22 |
+| macOS 15+ arm64 | Homebrew | `ecosystem/homebrew` builds from source and pins Blood 0.0.25 |
 | Linux x86-64 / arm64 | Homebrew on Linux | Uses the `llvm` formula for Clang |
 | Windows 10/11 x86-64 | WinGet (`ModelHike.CLI`) | Uses a published release ZIP; no admin rights required |
 | Any platform | Build from source | Follow the root [quickstart](../README.md) |
@@ -115,7 +115,7 @@ for the asset names, checksum format, and publishing checklist.
 - Release versions come from `src/modelhike-cli/package.blood`; tags use the
   `v<version>` form.
 - The Homebrew formula pins both the `modelhike-cli` source archive and the
-  Blood 0.0.22 toolchain. Update both together when cutting a release, commit
+  Blood 0.0.25 toolchain. Update both together when cutting a release, commit
   in `modelhike/homebrew-tap`, and commit the updated `ecosystem/homebrew`
   submodule pointer.
 - The WinGet installer manifest pins the Windows ZIP SHA-256; render it from

@@ -1,0 +1,178 @@
+namespace repokit
+
+pub struct ContainerRuntime {
+    pub repository: Repository,
+    pub log_prefix: str = "container",
+}
+
+pub struct LinuxContainerTarget {
+    pub container_arch: str,
+    pub platform: str,
+    pub blood_dir: str,
+}
+
+pub struct LinuxContainerSpec {
+    pub repository: Repository,
+    pub output_dir: str,
+    pub temp_dir: str,
+    pub product: str,
+    pub version: str,
+    pub image: str = "docker.io/library/ubuntu:24.04",
+    pub cpus: str = "4",
+    pub memory: str = "4G",
+    pub snapshot_excludes: Vec<str>,
+    pub workdir_in_container: str,
+    pub build_command: str,
+    pub verify_args: str = "",
+    pub verify_expected: str = "",
+    pub verify: bool = false,
+    pub log_prefix: str = "release",
+}
+
+pub struct LinuxContainerBuilder {
+    pub spec: LinuxContainerSpec,
+}
+
+pub fn ContainerRuntime.ensure_ready(runtime: ContainerRuntime) -> u8 needs { ProcessStdioEnv } fails { std.sys.IoError } {
+    ensure_container_cli(runtime.repository.root, runtime.log_prefix)?
+}
+
+pub fn ContainerRuntime.ensure_rosetta(runtime: ContainerRuntime) -> u8 needs { ProcessStdioEnv } fails { std.sys.IoError } {
+    ensure_rosetta(runtime.repository.root, runtime.log_prefix)?
+}
+
+fn ensure_container_cli(root: str, prefix: str) -> u8 needs { ProcessStdioEnv } fails { std.sys.IoError } {
+    if !command_exists("container", root) {
+        if command_exists("brew", root) {
+            std.sys.Stdio.write_out(std.bytes.of_str("${prefix}: installing Apple container CLI\n"))?
+            let code = run_step(simple_step("install Apple container CLI", "brew", ["install", "container"].to_vec(), root))?
+            if code != 0u8 {
+                std.sys.Stdio.eprintln("${prefix}: failed to install container")
+                return code
+            }
+        } else {
+            std.sys.Stdio.eprintln("${prefix}: Apple container CLI is missing")
+            return 1u8
+        }
+    }
+    let status = capture_step(simple_step("container system status", "container", ["system", "status"].to_vec(), root))?
+    if output_code(status) != 0u8 {
+        std.sys.Stdio.write_out(std.bytes.of_str("${prefix}: starting Apple container service\n"))?
+        let code = run_step(simple_step("start Apple container service", "container", ["system", "start", "--enable-kernel-install"].to_vec(), root))?
+        if code != 0u8 {
+            std.sys.Stdio.eprintln("${prefix}: could not start the container service")
+            return code
+        }
+    }
+    0u8
+}
+
+fn ensure_rosetta(root: str, prefix: str) -> u8 needs { ProcessStdioEnv } fails { std.sys.IoError } {
+    let probe = capture_step(simple_step("probe Rosetta", "arch", ["-x86_64", "/usr/bin/true"].to_vec(), root))?
+    if output_code(probe) == 0u8 { return 0u8 }
+    std.sys.Stdio.write_out(std.bytes.of_str("${prefix}: installing Rosetta\n"))?
+    let code = run_step(simple_step("install Rosetta", "softwareupdate", ["--install-rosetta", "--agree-to-license"].to_vec(), root))?
+    if code != 0u8 {
+        std.sys.Stdio.eprintln("${prefix}: Rosetta is required for this target")
+        return code
+    }
+    0u8
+}
+
+fn shell_quote(text: str) -> str {
+    "'${std.text.replace(text, "'", "'\\''")}'"
+}
+
+pub fn LinuxContainerBuilder.render_script(builder: LinuxContainerBuilder, archive: str) -> str {
+    let spec = builder.spec
+    let excludes = ""
+    for exclude in spec.snapshot_excludes {
+        excludes.push("        --exclude=${shell_quote(exclude)} \\\n")
+    }
+    let verify = ""
+    if spec.verify {
+        let args = if spec.verify_args.is_empty() { "" } else { " ${spec.verify_args}" }
+        let binary = shell_quote(std.path.join("/tmp/verify", spec.product))
+        verify = """
+mkdir -p /tmp/verify
+tar -xzf ${shell_quote("/out/${archive}")} -C /tmp/verify
+verify_output="$(${binary}${args})"
+case "$$verify_output" in
+    *${shell_quote(spec.verify_expected)}*) ;;
+    *) echo "${spec.log_prefix}: artifact verification failed" >&2; exit 1 ;;
+esac
+"""
+    }
+    """
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq --no-install-recommends clang build-essential git ca-certificates tar gzip gawk >/dev/null
+cp -a /opt/blood-src /opt/blood
+mkdir -p /workspace /out
+attempt=1
+while [ "$$attempt" -le 3 ]; do
+    if tar --warning=no-file-changed --warning=no-file-removed -C /repo \\
+${excludes}        -cf /tmp/repository.tar .; then
+        break
+    fi
+    echo "${spec.log_prefix}: source tree changed while copying (attempt $$attempt)" >&2
+    if [ "$$attempt" -eq 3 ]; then
+        echo "${spec.log_prefix}: could not snapshot the source tree" >&2
+        exit 1
+    fi
+    attempt=$$((attempt + 1))
+    sleep 2
+done
+tar -C /workspace -xf /tmp/repository.tar
+rm -f /tmp/repository.tar
+mkdir -p /workspace/.git
+cd ${shell_quote(spec.workdir_in_container)}
+${spec.build_command}
+test -f ${shell_quote("/out/${archive}")}
+${verify}
+"""
+}
+
+pub fn LinuxContainerBuilder.build(builder: LinuxContainerBuilder, target: LinuxContainerTarget) -> u8 needs { Tooling } fails { std.sys.IoError, std.Malformed } {
+    let spec = builder.spec
+    let archive = "${spec.product}-${spec.version}-${target.platform}.tar.gz"
+    let stage = std.path.join(spec.temp_dir, "container-${target.platform}")
+    let _ = remove_tree_if_exists(stage)?
+    std.sys.Fs.make_dir_all(stage)?
+    let script_path = std.path.join(stage, "container-build.sh")
+    std.sys.write_text(script_path, builder.render_script(archive))?
+    let args = [
+        "run", "--rm",
+        "--arch", target.container_arch.clone(),
+        "--cpus", spec.cpus.clone(),
+        "--memory", spec.memory.clone(),
+        "--volume", "${spec.repository.root}:/repo:ro",
+        "--volume", "${target.blood_dir}:/opt/blood-src:ro",
+        "--volume", "${stage}:/out",
+        "--env", "BLOOD=/opt/blood/blood",
+        "--env", "BLOOD_PKG_CACHE=/tmp/blood-pkg-cache",
+        "--workdir", "/tmp",
+        spec.image.clone(),
+        "/bin/sh", "/out/container-build.sh",
+    ].to_vec()
+    std.sys.Stdio.write_out(std.bytes.of_str("${spec.log_prefix}: building ${target.platform}\n"))?
+    let code = spec.repository.command("container build ${target.platform}", "container")
+        .with_args(args)
+        .run()?
+    if code != 0u8 { return code }
+    let staged_archive = std.path.join(stage, archive)
+    if !std.sys.Fs.exists(staged_archive)? { return 1u8 }
+    let hash = sha256_bytes_hex(std.sys.Fs.read(staged_archive)?)
+    let staged_sums = std.path.join(stage, "SHA256SUMS.txt")
+    if std.sys.Fs.exists(staged_sums)? {
+        if ChecksumFile.at(staged_sums).lookup(archive)? is .Some(container_hash) && container_hash != hash {
+            return 1u8
+        }
+    }
+    std.sys.Fs.make_dir_all(spec.output_dir)?
+    let output_archive = std.path.join(spec.output_dir, archive)
+    let _ = copy_bytes_if_changed(staged_archive, output_archive)?
+    let _ = ChecksumFile.at(std.path.join(spec.output_dir, "SHA256SUMS.txt")).upsert(archive, hash)?
+    0u8
+}

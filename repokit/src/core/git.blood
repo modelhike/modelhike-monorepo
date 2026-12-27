@@ -1,0 +1,50 @@
+namespace repokit
+
+// Git porcelain parsing and repository status capture helpers.
+
+pub struct GitRepo {
+    pub root: str,
+}
+
+pub fn GitRepo.at(root: str) -> GitRepo {
+    GitRepo { root: root.clone() }
+}
+
+/// Extracts the effective path from one porcelain line, handling renames and quoted paths.
+pub fn porcelain_path_text(move raw: str) -> str {
+    let renamed = if std.text.contains(raw, " -> ") {
+        let split = try { std.text.split_once(raw, " -> ")? } catch { std.NotFound { .. } => return raw.clone() }
+        split.after.clone()
+    } else {
+        raw.clone()
+    }
+    if renamed.starts_with("\"") && renamed.ends_with("\"") && renamed.len() >= 2u64 {
+        renamed[1..renamed.len() - 1u64].clone()
+    } else {
+        renamed
+    }
+}
+
+/// Parses `git status --porcelain=v1` text into normalized paths prefixed with `prefix`.
+pub fn porcelain_paths(text: str, prefix: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    for line in text.lines() {
+        if line.len() < 4u64 { continue }
+        let path = porcelain_path_text(move line[3..line.len()].clone())
+        out.push(normalize_path("${prefix}${path}"))
+    }
+    out
+}
+
+/// Runs `git status --porcelain=v1 --untracked-files=all` in `cwd` and returns normalized changed paths.
+/// Returns an empty vector when Git fails.
+pub fn git_porcelain(cwd: str, prefix: str) -> Vec<str> needs { ProcessEnv } fails { std.sys.IoError } {
+    let step = simple_step("git status", "git", ["status", "--porcelain=v1", "--untracked-files=all"].to_vec(), cwd)
+    let output = capture_step(step)?
+    if output_code(output) != 0u8 { return Vec.new<str>() }
+    porcelain_paths(output_text(output), prefix)
+}
+
+pub fn GitRepo.changed_paths(repository: GitRepo, prefix: str) -> Vec<str> needs { ProcessEnv } fails { std.sys.IoError } {
+    git_porcelain(repository.root, prefix)?
+}

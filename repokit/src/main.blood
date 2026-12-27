@@ -1,0 +1,8 @@
+namespace repokit
+
+// Repokit is a library package; the entry point exists only to satisfy package metadata.
+
+/// Library placeholder entry point; returns success without side effects.
+pub fn main() -> u8 {
+    0u8
+}

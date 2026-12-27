@@ -1,0 +1,41 @@
+namespace repokit
+
+// Tests for generic WinGet renderer option parsing.
+
+test "WinGet options parse release sources and default root" {
+    let options = WinGetOptions.parse([
+        "--version", "1.2.3",
+        "--checksums", "dist/SHA256SUMS.txt",
+        "--out", "dist/manifests",
+    ].to_vec(), 0u64, ".")
+    assert options.version == "1.2.3"
+    assert options.checksums == "dist/SHA256SUMS.txt"
+    assert options.out == "dist/manifests"
+    assert options.root == "."
+    assert !options.usage_error
+}
+
+test "WinGet options record incomplete and unknown flags" {
+    assert WinGetOptions.parse(["--archive"].to_vec(), 0u64, ".").usage_error
+    assert WinGetOptions.parse(["--unexpected"].to_vec(), 0u64, ".").usage_error
+    assert WinGetOptions.parse(["--help"].to_vec(), 0u64, ".").help
+}
+
+test "WinGet renderer leaves unrelated template tokens intact" {
+    provide { std.sys.MemFs } {
+        let root = "/repo"
+        let template_dir = std.path.join(root, "templates")
+        std.sys.Fs.make_dir_all(template_dir)?
+        std.sys.write_text(std.path.join(template_dir, "manifest.yaml.in"), "version: @VERSION@\nother: @UNHANDLED@\n")?
+        let result = WinGetManifestSet {
+            repository: Repository.at(root),
+            template_dir: "templates",
+            output_dir: "out",
+            files: ["manifest.yaml"].to_vec(),
+            version: "1.2.3",
+            sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+        }.render()?
+        assert result.code == 0u8
+        assert (std.sys.Fs.read_text(std.path.join(result.output_dir, "manifest.yaml"))?).contains("@UNHANDLED@")
+    }
+}

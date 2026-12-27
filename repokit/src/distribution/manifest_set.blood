@@ -1,0 +1,93 @@
+namespace repokit
+
+// Generic rendered-manifest sets.
+
+/// Result of rendering a set of release manifest templates.
+pub struct ManifestRenderResult {
+    /// Zero on success; non-zero when a template is missing or a placeholder remains.
+    pub code: u8,
+    /// Generic failure detail, or empty on success.
+    pub message: str,
+    /// Directory receiving the rendered files.
+    pub output_dir: str,
+}
+
+/// A reusable set of named templates rendered from repository files.
+pub struct ManifestTemplateSet {
+    /// Repository used to resolve the template and output directories.
+    pub repository: Repository,
+    /// Directory containing `<name>.in` template files.
+    pub template_dir: str,
+    /// Output directory for generated manifests.
+    pub output_dir: str,
+    /// Template basenames, without the `.in` suffix.
+    pub files: Vec<str>,
+    /// Named `@KEY@` substitutions.
+    pub values: Vec<(str, str)>,
+}
+
+/// Creates an empty template-set declaration.
+pub fn ManifestTemplateSet.at(repository: Repository) -> ManifestTemplateSet {
+    ManifestTemplateSet {
+        repository: Repository.at(repository.root),
+        template_dir: "",
+        output_dir: "",
+        files: Vec.new<str>(),
+        values: Vec.new<(str, str)>(),
+    }
+}
+
+/// Sets the directory holding the `.in` template files.
+pub fn ManifestTemplateSet.from_directory(move set: ManifestTemplateSet, directory: str) -> ManifestTemplateSet {
+    set.template_dir = directory.clone()
+    set
+}
+
+/// Sets the output directory for rendered files.
+pub fn ManifestTemplateSet.to_directory(move set: ManifestTemplateSet, directory: str) -> ManifestTemplateSet {
+    set.output_dir = directory.clone()
+    set
+}
+
+/// Declares the output/template basenames to render.
+pub fn ManifestTemplateSet.with_files(move set: ManifestTemplateSet, files: [str]) -> ManifestTemplateSet {
+    set.files = files.to_vec()
+    set
+}
+
+/// Adds or replaces a template substitution.
+pub fn ManifestTemplateSet.with_value(move set: ManifestTemplateSet, key: str, value: str) -> ManifestTemplateSet {
+    for i in 0..set.values.len() {
+        if set.values[i].0 == key {
+            set.values[i] = (key.clone(), value.clone())
+            return set
+        }
+    }
+    set.values.push((key.clone(), value.clone()))
+    set
+}
+
+/// Renders every declared template and writes only changed output files.
+pub fn ManifestTemplateSet.render(set: ManifestTemplateSet) -> ManifestRenderResult needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let output_dir = root_relative(set.repository.root, set.output_dir)
+    let template_dir = root_relative(set.repository.root, set.template_dir)
+    std.sys.Fs.make_dir_all(output_dir)?
+    for file in set.files {
+        let template_path = std.path.join(template_dir, "${file}.in")
+        if !std.sys.Fs.exists(template_path)? {
+            return ManifestRenderResult { code: 1u8, message: "missing template ${template_path}", output_dir }
+        }
+        let template = TextTemplate.from(std.sys.Fs.read_text(template_path)?)
+        for value in set.values {
+            template = template.with_value(value.0, value.1)
+        }
+        let rendered = template.render()
+        for value in set.values {
+            if std.text.contains(rendered, "@${value.0}@") {
+                return ManifestRenderResult { code: 1u8, message: "unsubstituted placeholder @${value.0}@ in ${file}", output_dir }
+            }
+        }
+        let _ = write_text_if_changed(std.path.join(output_dir, file), rendered)?
+    }
+    ManifestRenderResult { code: 0u8, message: "", output_dir }
+}

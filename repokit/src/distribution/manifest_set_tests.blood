@@ -1,0 +1,41 @@
+namespace repokit
+
+// Tests for generic manifest-template rendering.
+
+test "manifest template set renders named values and writes changed outputs" {
+    provide { std.sys.MemFs } {
+        let root = "/repo"
+        let template_dir = std.path.join(root, "templates")
+        std.sys.Fs.make_dir_all(template_dir)?
+        std.sys.write_text(std.path.join(template_dir, "manifest.yaml.in"), "version: @VERSION@\nsha: @SHA256@\n")?
+
+        let result = ManifestTemplateSet.at(Repository.at(root))
+            .from_directory("templates")
+            .to_directory("out")
+            .with_files(["manifest.yaml"])
+            .with_value("VERSION", "1.2.3")
+            .with_value("SHA256", "abcdef")
+            .render()?
+        assert result.code == 0u8
+        assert std.sys.Fs.read_text(std.path.join(result.output_dir, "manifest.yaml"))? ==
+            "version: 1.2.3\nsha: abcdef\n"
+    }
+}
+
+test "manifest templates leave unrelated tokens intact" {
+    provide { std.sys.MemFs } {
+        let root = "/repo"
+        let template_dir = std.path.join(root, "templates")
+        std.sys.Fs.make_dir_all(template_dir)?
+        std.sys.write_text(std.path.join(template_dir, "manifest.yaml.in"), "version: @VERSION@\nother: @UNHANDLED@\n")?
+
+        let result = ManifestTemplateSet.at(Repository.at(root))
+            .from_directory("templates")
+            .to_directory("out")
+            .with_files(["manifest.yaml"])
+            .with_value("VERSION", "1.2.3")
+            .render()?
+        assert result.code == 0u8
+        assert (std.sys.Fs.read_text(std.path.join(result.output_dir, "manifest.yaml"))?).contains("@UNHANDLED@")
+    }
+}

@@ -1,0 +1,65 @@
+namespace repokit
+
+// Archive inspection, packaging, and verification helpers.
+
+/// Finds the directory containing a `blood` executable in a tar listing.
+/// Returns `.Some("")` for a flat archive and `.None` when no executable is present.
+pub fn blood_archive_root(listing: str) -> Option<str> {
+    for line in listing.lines() {
+        let path = if line.starts_with("./") { line[2..line.len()].clone() } else { line.clone() }
+        if path == "blood" { return .Some("") }
+        if path.ends_with("/blood") {
+            return .Some(path[0..path.len() - 6u64].clone())
+        }
+    }
+    .None
+}
+
+/// Quotes a string for a PowerShell single-quoted literal.
+pub fn powershell_quote(text: str) -> str {
+    "'${std.text.replace(text, "'", "''")}'"
+}
+
+/// Builds a PowerShell `Compress-Archive` command for the release ZIP fallback.
+pub fn compress_archive_powershell_script(binary_path: str, license_path: str, archive_path: str) -> str {
+    "Compress-Archive -LiteralPath ${powershell_quote(binary_path)},${powershell_quote(license_path)} -DestinationPath ${powershell_quote(archive_path)} -Force"
+}
+
+/// Returns platform-appropriate tar ownership normalization flags (bsdtar on macOS, GNU tar elsewhere).
+pub fn tar_ownership_args(platform: str) -> Vec<str> {
+    if platform == "macos-arm64" {
+        ["--uid", "0", "--gid", "0", "--numeric-owner"].to_vec()
+    } else {
+        ["--owner", "0", "--group", "0", "--numeric-owner"].to_vec()
+    }
+}
+
+/// Removes only a trailing `.gz` suffix when deriving the uncompressed tar path.
+pub fn tar_path_for_gzip_archive(archive_path: str) -> str {
+    if archive_path.ends_with(".gz") {
+        archive_path[0..archive_path.len() - 3u64].clone()
+    } else {
+        archive_path.clone()
+    }
+}
+
+/// Extracts a tar.gz archive, runs the packaged binary with `args`, and checks for `expected_text` in stdout.
+/// Returns false for extraction, launch, or expectation failures.
+pub fn verify_archive_command(archive_path: str, work: str, binary_name: str, move args: Vec<str>, expected_text: str) -> bool needs { FsProcessEnv } fails { std.sys.IoError } {
+    let _ = remove_tree_if_exists(work)?
+    std.sys.Fs.make_dir_all(work)?
+    // Verification is best-effort: missing tools, corrupt archives, and launch
+    // failures all map to `false` instead of aborting the surrounding pipeline.
+    let extract = try {
+        capture_step(simple_step("extract verification archive", "tar", ["-xzf", archive_path.clone(), "-C", work.clone()].to_vec(), work))?
+    } catch {
+        std.sys.IoError { .. } => return false,
+    }
+    if output_code(extract) != 0u8 { return false }
+    let output = try {
+        capture_step(simple_step("verify archived binary", std.path.join(work, binary_name), move args, work))?
+    } catch {
+        std.sys.IoError { .. } => return false,
+    }
+    output_code(output) == 0u8 && std.text.contains(output_text(output), expected_text)
+}

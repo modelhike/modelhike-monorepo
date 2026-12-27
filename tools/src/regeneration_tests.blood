@@ -1,0 +1,33 @@
+namespace devtools
+
+test "regeneration plans preserve member, arguments, and resolved WASM path" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Fs.make_dir_all("/repo")?
+        let regenerator = ModelHikeMonorepo.at("/repo").regenerator()
+
+        let dsl = repokit.BloodWorkspacePlan.planned_commands(regenerator.plan(.Dsl)?)
+        assert dsl.len() == 1u64
+        assert dsl[0].member == ModelHikeProject.Core.dir_name()
+        assert dsl[0].args == ["run", "modelhike.embedding.main"].to_vec()
+
+        let blueprints = repokit.BloodWorkspacePlan.planned_commands(regenerator.plan(.Blueprints)?)
+        assert blueprints.len() == 1u64
+        assert blueprints[0].member == ModelHikeProject.Blueprints.dir_name()
+        assert blueprints[0].args == ["run", "modelhike_blueprints.embedding.main"].to_vec()
+
+        let playground = repokit.BloodWorkspacePlan.planned_commands(regenerator.plan(.Playground)?)
+        assert playground.len() == 1u64
+        assert playground[0].member == ModelHikeProject.Cli.dir_name()
+        assert playground[0].args == ["run", "modelhike_cli.embedding.main"].to_vec()
+        assert playground[0].env.get("MODELHIKE_PLAYGROUND_WASM") ==
+            .Some("/repo/src/modelhike-blueprints/modelhike_playground.wasm")
+
+        let all = repokit.BloodWorkspacePlan.planned_commands(regenerator.plan(.All)?)
+        assert all.len() == 3u64
+        assert all[0].member == ModelHikeProject.Core.dir_name()
+        assert all[1].member == ModelHikeProject.Blueprints.dir_name()
+        assert all[2].member == ModelHikeProject.Cli.dir_name()
+        assert all[2].env.get("MODELHIKE_PLAYGROUND_WASM") ==
+            .Some("/repo/src/modelhike-blueprints/modelhike_playground.wasm")
+    }
+}

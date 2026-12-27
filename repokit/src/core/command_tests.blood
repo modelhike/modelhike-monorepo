@@ -1,0 +1,85 @@
+namespace repokit
+
+// Tests for fluent repository commands, action plans, and parallel execution.
+
+test "repository commands read as fluent command objects" {
+    let command = Repository.at("/repo")
+        .command("check repository", "blood")
+        .with_args(["check", "--verbose"])
+        .in_dir("/repo/tools")
+    assert command.label == "check repository"
+    assert command.program == "blood"
+    assert command.cwd == "/repo/tools"
+    assert command.args.len() == 2u64
+    assert command.args[0] == "check"
+    assert command.args[1] == "--verbose"
+}
+
+test "repository blood commands neutralize inherited toolchain shim state" {
+    provide { std.sys.SystemEnv } {
+        let command = Repository.at("/repo").blood("check repository")
+        assert command.cwd == "/repo"
+        assert command.env.get("BLOOD_TOOLCHAIN_ACTIVE") == .Some("0")
+    }
+}
+
+test "command plans chain and run commands in order" {
+    provide { std.sys.SystemProcess, std.sys.SystemEnv, std.sys.SystemStdio } {
+        let empty = CommandPlan.new()
+        assert empty.is_empty()
+        assert empty.len() == 0u64
+        let plan = empty
+            .then(Repository.at("").command("first command", "/bin/sh").with_args(["-c", "exit 0"]))
+            .then(Repository.at("/tmp").command("second command", "/bin/sh").with_args(["-c", "exit 0"])
+                .with_env(env { e => e.set("PLAN_TEST", "yes") }))
+            .then_if(false, Command.new("skipped command", "/bin/sh", "").with_args(["-c", "exit 1"]))
+        assert plan.len() == 2u64
+        assert plan.run()? == 0u8
+    }
+}
+
+test "env builder replaces duplicate keys and exposes configured values" {
+    let overrides = env { e =>
+        e.set("MODE", "debug")
+        e.set("PATH", "local")
+        e.set("MODE", "release")
+    }
+    assert overrides.get("MODE") == .Some("release")
+    assert overrides.get("PATH") == .Some("local")
+    assert overrides.get("MISSING") == .None
+}
+
+test "command environment overrides reach the child process" {
+    provide { std.sys.SystemProcess, std.sys.SystemEnv } {
+        let step = simple_step("read override", "/bin/sh", ["-c", "printf '%s' \"$$REPOKIT_TEST_VALUE\""].to_vec(), "")
+            .with_env(env { e =>
+                e.set("REPOKIT_TEST_VALUE", "from-repokit")
+            })
+        let output = capture_step(step)?
+        assert output_code(output) == 0u8
+        assert output_text(output) == "from-repokit"
+    }
+}
+
+test "commands can set one environment value and report success" {
+    provide { std.sys.SystemProcess, std.sys.SystemEnv } {
+        let command = Command.new("read override", "/bin/sh", "")
+            .with_args(["-c", "test \"$$REPOKIT_TEST_VALUE\" = 'from-command'"])
+            .env_var("REPOKIT_TEST_VALUE", "from-command")
+        assert command.succeeds()
+    }
+}
+
+test "run_steps_parallel propagates success and first nonzero exit" {
+    provide { std.sys.SystemProcess, std.sys.SystemEnv, std.sys.SystemStdio } {
+        let successful = command_plan()
+            .then(Repository.at("").command("parallel success one", "/bin/sh").with_args(["-c", "printf one"]))
+            .then(Repository.at("").command("parallel success two", "/bin/sh").with_args(["-c", "printf two"]))
+        assert successful.run_parallel(2u64)? == 0u8
+
+        let failing = command_plan()
+            .then(Repository.at("").command("parallel failure one", "/bin/sh").with_args(["-c", "exit 7"]))
+            .then(Repository.at("").command("parallel failure two", "/bin/sh").with_args(["-c", "exit 3"]))
+        assert failing.run_parallel(2u64)? == 7u8
+    }
+}

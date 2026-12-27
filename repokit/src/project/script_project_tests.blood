@@ -1,0 +1,29 @@
+namespace repokit
+
+// Tests for reusable documentation-site command construction.
+
+test "script project builds runtime args and forwards flags after the separator" {
+    let project = ScriptProject.bun(Repository.at("/repo"), "docs/site")
+    let command = project.script("smoke").with_args(["--build-apps"]).command()
+    assert command.program == "bun"
+    assert command.cwd == "/repo/docs/site"
+    assert command.args == ["run", "smoke", "--", "--build-apps"].to_vec()
+    assert project.install_command().cwd == "/repo/docs/site"
+    assert project.install_command().args == ["install", "--frozen-lockfile"].to_vec()
+}
+
+test "script commands omit an unused forwarded-argument separator" {
+    let project = ScriptProject.bun(Repository.at("/repo"), "docs/site")
+    let command = project.script("check").command()
+    assert command.args == ["run", "check"].to_vec()
+}
+
+test "script project presets configure Bun npm and pnpm commands" {
+    let bun = ScriptProject.bun(Repository.at("/repo"), "web")
+    let npm = ScriptProject.npm(Repository.at("/repo"), "web")
+    let pnpm = ScriptProject.pnpm(Repository.at("/repo"), "web")
+    assert bun.program == "bun"
+    assert npm.install_args == ["ci"].to_vec()
+    assert pnpm.script("build").command().args == ["run", "build"].to_vec()
+    assert Repository.at("/repo").relative("/repo/src/file.blood") == "src/file.blood"
+}

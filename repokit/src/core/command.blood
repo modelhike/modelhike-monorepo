@@ -1,0 +1,298 @@
+namespace repokit
+
+// Repository-scoped commands and fluent action plans.
+// Sequential commands stream output; parallel plans capture and replay output in declaration order.
+
+/// Ordered environment overrides attached to a process or workspace step.
+pub struct Env {
+    priv entries: Vec<(str, str)>,
+}
+
+/// Creates an empty environment override set.
+pub fn empty_env() -> Env {
+    Env { entries: Vec.new<(str, str)>() }
+}
+
+/// Builds environment overrides with a scoped trailing-closure builder.
+/// Repeated keys replace their earlier value without changing declaration order.
+pub fn env(body: (mut Env) -> ()) -> Env {
+    let builder = empty_env()
+    body(mut builder)
+    builder
+}
+
+/// Adds an environment override, replacing an earlier value for the same key.
+pub fn Env.set(mut env: Env, key: str, value: str) {
+    for i in 0..env.entries.len() {
+        if env.entries[i].0 == key {
+            env.entries[i] = (key.clone(), value.clone())
+            return
+        }
+    }
+    env.entries.push((key.clone(), value.clone()))
+}
+
+/// Returns the configured value for `key`, or `.None` when it is not overridden.
+pub fn Env.get(env: Env, key: str) -> Option<str> {
+    for pair in env.entries {
+        if pair.0 == key { return .Some(pair.1.clone()) }
+    }
+    .None
+}
+
+/// A command to execute with a display label, argument vector, working directory, and environment overrides.
+pub struct Command {
+    /// Human-readable label printed before the command runs.
+    pub label: str,
+    /// Executable name or absolute path to launch.
+    pub program: str,
+    /// Argument vector passed to `program` without shell expansion.
+    pub args: Vec<str>,
+    /// Working directory; an empty string inherits the caller's directory.
+    pub cwd: str,
+    /// Environment overrides merged over the current process environment.
+    pub env: Env,
+}
+
+/// A fluent sequence of process commands.
+pub struct CommandPlan {
+    priv commands: Vec<Command>,
+}
+
+/// Replaces a command's arguments from an array or slice.
+pub fn Command.with_args(move step: Command, args: [str]) -> Command {
+    step.args = Vec.new<str>()
+    for arg in args { step = step.arg(arg) }
+    step
+}
+
+/// Appends one argument and returns the updated command.
+pub fn Command.arg(move step: Command, arg: str) -> Command {
+    step.args.push(arg.clone())
+    step
+}
+
+/// Sets the command working directory.
+pub fn Command.in_dir(move step: Command, directory: str) -> Command {
+    step.cwd = directory.clone()
+    step
+}
+
+/// Creates a command without environment overrides.
+pub fn Command.new(label: str, program: str, cwd: str) -> Command {
+    Command { label: label.clone(), program: program.clone(), args: Vec.new<str>(), cwd: cwd.clone(), env: empty_env() }
+}
+
+/// Creates a command from explicit arguments and a working directory.
+pub fn simple_step(label: str, program: str, move args: Vec<str>, cwd: str) -> Command {
+    Command { label: label.clone(), program: program.clone(), args, cwd: cwd.clone(), env: empty_env() }
+}
+
+/// Applies the supplied environment overrides and returns the owned step.
+pub fn Command.with_env(move step: Command, move env: Env) -> Command {
+    step.env = env
+    step
+}
+
+/// Sets one environment override on this command.
+pub fn Command.env_var(move step: Command, key: str, value: str) -> Command {
+    step.env.set(key, value)
+    step
+}
+
+/// Runs this command with inherited terminal streams.
+pub fn Command.run(move step: Command) -> u8 needs { ProcessStdioEnv } fails { std.sys.IoError } {
+    run_step(step)?
+}
+
+/// Runs this command while capturing standard output and error.
+pub fn Command.capture(move step: Command) -> std.sys.Output needs { ProcessEnv } fails { std.sys.IoError } {
+    capture_step(step)?
+}
+
+/// Captures this command's stdout, trims it, and returns empty text on a non-zero status.
+pub fn Command.capture_trimmed(move step: Command) -> str needs { ProcessEnv } fails { std.sys.IoError } {
+    let output = step.capture()?
+    if output_code(output) != 0u8 { return "" }
+    std.text.trim(output_text(output))
+}
+
+/// Returns whether this command completes successfully.
+pub fn Command.succeeds(move step: Command) -> bool needs { ProcessEnv } {
+    let output = try { step.capture()? } catch { std.sys.IoError { .. } => return false }
+    output_code(output) == 0u8
+}
+
+/// Creates an empty command plan.
+pub fn CommandPlan.new() -> CommandPlan {
+    CommandPlan { commands: Vec.new<Command>() }
+}
+
+/// Creates an empty command plan.
+pub fn command_plan() -> CommandPlan {
+    CommandPlan.new()
+}
+
+/// Appends a command and returns the updated plan for fluent chaining.
+pub fn CommandPlan.then(move plan: CommandPlan, move step: Command) -> CommandPlan {
+    plan.commands.push(step)
+    plan
+}
+
+/// Appends a command only when `condition` is true.
+pub fn CommandPlan.then_if(move plan: CommandPlan, condition: bool, move command: Command) -> CommandPlan {
+    if condition { plan.commands.push(command) }
+    plan
+}
+
+/// Returns whether this plan contains no commands.
+pub fn CommandPlan.is_empty(plan: CommandPlan) -> bool {
+    plan.commands.is_empty()
+}
+
+/// Returns the number of commands in this plan.
+pub fn CommandPlan.len(plan: CommandPlan) -> u64 {
+    plan.commands.len()
+}
+
+/// Runs the commands in order, stopping at the first non-zero status.
+pub fn CommandPlan.run(move plan: CommandPlan) -> u8 needs { ProcessStdioEnv } fails { std.sys.IoError } {
+    run_steps(plan.commands)?
+}
+
+/// Runs independent commands concurrently and replays their output in plan order.
+pub fn CommandPlan.run_parallel(move plan: CommandPlan, width: u64) -> u8 needs { ProcessStdioEnv } fails { std.sys.IoError } {
+    run_steps_parallel(plan.commands, width)?
+}
+
+/// Merges `envs` over the current environment and installs the result on `cmd`.
+/// Existing keys are replaced in place and new keys are appended.
+pub fn command_set_envs(mut cmd: std.sys.Command, envs: Env) needs { std.sys.Env } {
+    let entries = Vec.new<str>()
+    let applied = Vec.new<str>()
+    for pair in std.sys.Env.vars() {
+        if envs.get(pair.0) is .Some(value) {
+            entries.push("${pair.0}=${value}")
+            applied.push(pair.0.clone())
+        } else {
+            entries.push("${pair.0}=${pair.1}")
+        }
+    }
+    for override in envs.entries {
+        if !applied.contains(override.0) {
+            entries.push("${override.0}=${override.1}")
+        }
+    }
+    cmd.env = .Some(entries)
+}
+
+/// Returns captured standard output as a `str`.
+pub fn output_text(output: std.sys.Output) -> str {
+    output.stdout.clone()
+}
+
+/// Maps a process exit status to a numeric code; signal and unknown statuses become `1`.
+pub fn output_code(output: std.sys.Output) -> u8 {
+    match output.status {
+        .Code { code } => code,
+        _ => 1u8,
+    }
+}
+
+fn sys_command(step: Command) -> std.sys.Command needs { std.sys.Env } {
+    let cmd = std.sys.command(step.program)
+    for a in step.args { std.sys.arg(mut cmd, a) }
+    if !step.cwd.is_empty() { std.sys.in_dir(mut cmd, step.cwd) }
+    command_set_envs(mut cmd, step.env)
+    cmd
+}
+
+fn step_output_code(label: str, output: std.sys.Output) -> u8 needs { std.sys.Stdio } {
+    match output.status {
+        .Code { code } => code,
+        .Signal { number } => {
+            std.sys.Stdio.eprintln("step '${label}' killed by signal ${number}")
+            1u8
+        },
+        .Unknown => {
+            std.sys.Stdio.eprintln("step '${label}' ended with unknown status")
+            1u8
+        },
+    }
+}
+
+/// Runs one step with inherited stdio and prints a `==> label` banner.
+/// Returns the child exit code or `1` when terminated by a signal or unknown status.
+pub fn run_step(step: Command) -> u8 needs { ProcessStdioEnv } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(std.bytes.of_str("==> ${step.label}\n"))?
+    let cmd = sys_command(step)
+    // Inherit both streams so long-running build/test output remains live in the terminal.
+    cmd.stdout = std.sys.Stream.Inherit
+    cmd.stderr = std.sys.Stream.Inherit
+    let output = std.sys.Process.run_status(cmd)?
+    step_output_code(step.label, output)
+}
+
+/// Runs sequential steps, stopping at and returning the first non-zero exit code.
+pub fn run_steps(steps: Vec<Command>) -> u8 needs { ProcessStdioEnv } fails { std.sys.IoError } {
+    for step in steps {
+        let code = run_step(step)?
+        if code != 0 { return code }
+    }
+    0u8
+}
+
+/// Runs steps concurrently with at most `width` active commands, then replays captured output in declaration order.
+/// Returns the first non-zero exit code, or zero when all steps succeed.
+pub fn run_steps_parallel(steps: Vec<Command>, width: u64) -> u8 needs { ProcessStdioEnv } fails { std.sys.IoError } {
+    let labels = Vec.new<str>()
+    let cmds = Vec.new<std.sys.Command>()
+    for step in steps {
+        labels.push(step.label.clone())
+        cmds.push(sys_command(step))
+    }
+    // run_batch returns outputs in input order; replay them after completion so
+    // concurrent child output never interleaves.
+    let outputs = std.sys.run_batch(cmds, width)?
+    let first_failure = 0u8
+    for i in 0..outputs.len() {
+        let output = outputs[i]
+        std.sys.Stdio.write_out(std.bytes.of_str("==> ${labels[i]}\n"))?
+        if !output.stdout.is_empty() {
+            std.sys.Stdio.write_out(std.bytes.of_str(output.stdout))?
+        }
+        if !output.stderr.is_empty() {
+            std.sys.Stdio.write_err_bytes(std.bytes.of_str(output.stderr))?
+        }
+        let code = step_output_code(labels[i], output)
+        if first_failure == 0u8 && code != 0u8 { first_failure = code }
+    }
+    first_failure
+}
+
+/// Runs a step with captured stdout/stderr and returns the raw process output.
+pub fn capture_step(step: Command) -> std.sys.Output needs { ProcessEnv } fails { std.sys.IoError } {
+    std.sys.Process.run_status(sys_command(step))?
+}
+
+/// Returns the Blood executable from `BLOOD` when set, otherwise `blood`.
+pub fn blood_program() -> str needs { std.sys.Env } {
+    std.sys.Env.var_non_empty("BLOOD") ?? "blood"
+}
+
+/// Runs a command, returning trimmed stdout or an empty string on non-zero exit.
+pub fn capture_trimmed(program: str, move args: Vec<str>, cwd: str) -> str needs { ProcessEnv } fails { std.sys.IoError } {
+    let output = capture_step(simple_step("capture ${program}", program, move args, cwd))?
+    if output_code(output) != 0u8 { return "" }
+    std.text.trim(output_text(output))
+}
+
+/// Returns whether `program` is discoverable through `which`.
+pub fn command_exists(program: str, cwd: str) -> bool needs { ProcessEnv } {
+    let output = try {
+        capture_step(simple_step("probe ${program}", "which", [program.clone()].to_vec(), cwd))?
+    } catch {
+        std.sys.IoError { .. } => return false,
+    }
+    output_code(output) == 0u8
+}

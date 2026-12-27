@@ -11,18 +11,20 @@ This repository is the integration monorepo for the canonical package repositori
 
 ## Workspace development
 
-The package manifests intentionally use canonical Git dependency URLs so each package repository works standalone. Blood 0.0.22 does not resolve external Git dependencies that shadow local workspace members, so local workspace commands use the development overlay:
+The package manifests intentionally use canonical Git dependency URLs so each package repository works standalone. Blood 0.0.25 does not resolve external Git dependencies that shadow local workspace members, so local workspace commands use the development overlay:
 
 ```sh
-scripts/workspace check
-scripts/workspace lint
-BLOOD_NO_VERDICT_CACHE=1 scripts/workspace test
+just check
+just lint
+just test-no-cache
+# or all three:
+just gate
 ```
 
-The overlay temporarily rewrites sibling Git dependencies to local path dependencies and restores every manifest when the command exits. Do not edit `src/*/package.blood` while an overlay command is running. If a command is interrupted, run:
+The Blood tooling packages in `tools/` (package `devtools`) and `repokit/` temporarily rewrite sibling Git dependencies to local path dependencies and restore every manifest byte-for-byte when the command exits. The `justfile` is the self-documenting command catalog (`just --list`, using `just` 1.58.0). Do not edit `src/*/package.blood` while an overlay command or persistent overlay is active. If a command is interrupted, run:
 
 ```sh
-scripts/workspace restore
+just overlay-restore
 ```
 
 ## Expectations

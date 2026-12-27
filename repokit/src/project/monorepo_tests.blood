@@ -1,0 +1,19 @@
+namespace repokit
+
+test "monorepo derives blood workspace members in graph order" {
+    let monorepo = Monorepo.new(
+        Repository.at("/repo"),
+        ProjectGraph.of([
+            Project { id: "app", name: "app", dir_name: "app", path: "packages/app", kind: .BloodPackage, depends_on: ["lib"].to_vec() },
+            Project { id: "site", name: "site", dir_name: "site", path: "web/site", kind: .ScriptSite },
+            Project { id: "lib", name: "lib", dir_name: "lib", path: "packages/lib", kind: .BloodPackage },
+        ].to_vec()),
+        Vec.new<WatchGroup>(),
+    )
+    let workspace = monorepo.blood_workspace("packages")
+    assert monorepo.project_dir(monorepo.graph.projects[0]) == "/repo/packages/app"
+    assert workspace.workspace_dir == "packages"
+    assert workspace.members.len() == 2u64
+    assert workspace.members[0].dir == "lib"
+    assert workspace.members[1].package_name == "app"
+}

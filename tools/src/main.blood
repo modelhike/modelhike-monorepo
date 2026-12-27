@@ -1,0 +1,5 @@
+namespace devtools
+
+pub fn main() -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    cli_dispatch(std.os.args())?
+}

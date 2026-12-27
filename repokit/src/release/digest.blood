@@ -1,0 +1,44 @@
+namespace repokit
+
+pub struct ArtifactDigest {
+    pub repository: Repository,
+    pub artifact_name: str,
+    pub explicit_sha256: str,
+    pub archive_path: str,
+    pub checksum_file: str,
+}
+
+pub struct ArtifactDigestResult {
+    pub sha256: str,
+    pub error: str,
+}
+
+pub fn ArtifactDigest.resolve(digest: ArtifactDigest) -> ArtifactDigestResult needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let hash = digest.explicit_sha256.clone()
+    if hash.is_empty() && !digest.archive_path.is_empty() {
+        let archive = root_relative(digest.repository.root, digest.archive_path)
+        if !std.sys.Fs.exists(archive)? {
+            return ArtifactDigestResult { sha256: "", error: "archive not found: ${archive}" }
+        }
+        let base = path_basename(archive)
+        if base != digest.artifact_name {
+            return ArtifactDigestResult { sha256: "", error: "archive basename '${base}' does not match expected '${digest.artifact_name}'" }
+        }
+        hash = sha256_bytes_hex(std.sys.Fs.read(archive)?)
+    }
+    if hash.is_empty() {
+        let checksums = root_relative(digest.repository.root, digest.checksum_file)
+        if !std.sys.Fs.exists(checksums)? {
+            return ArtifactDigestResult { sha256: "", error: "checksums file not found: ${checksums}" }
+        }
+        if ChecksumFile.at(checksums).lookup(digest.artifact_name)? is .Some(found) {
+            hash = found
+        } else {
+            return ArtifactDigestResult { sha256: "", error: "no SHA-256 entry for ${digest.artifact_name} in ${checksums}" }
+        }
+    }
+    if !valid_sha256_hex(hash) {
+        return ArtifactDigestResult { sha256: "", error: "invalid SHA-256 '${hash}'" }
+    }
+    ArtifactDigestResult { sha256: uppercase_ascii(hash), error: "" }
+}

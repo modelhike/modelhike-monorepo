@@ -1,0 +1,24 @@
+namespace repokit
+
+@derive(Copy, Eq, Show)
+pub enum ProjectKind {
+    BloodPackage,
+    ScriptSite,
+    Custom,
+}
+
+pub struct Project {
+    pub id: str,
+    pub name: str,
+    pub dir_name: str,
+    pub path: str,
+    pub kind: ProjectKind,
+    pub is_submodule: bool = false,
+    pub depends_on: Vec<str> = [],
+    pub canonical_repo_url: str = "",
+}
+
+pub struct WatchGroup {
+    pub name: str,
+    pub paths: Vec<str>,
+}

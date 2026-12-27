@@ -1,0 +1,24 @@
+namespace repokit
+
+// Tests for root-option and flag parsing helpers.
+
+test "root option uses the last explicit root" {
+    let args = ["check", "--root", "/first", "--root", "/second"].to_vec()
+    assert root_option(args, 1u64, "..") == "/second"
+    assert root_option(["check"].to_vec(), 1u64, "..") == ".."
+}
+
+test "flag helpers inspect arguments after the command" {
+    let args = ["render", "--out", "/tmp/out", "--verify"].to_vec()
+    assert flag_value(args, 1u64, "--out") == .Some("/tmp/out")
+    assert flag_value(args, 1u64, "--missing") == .None
+    assert flag_value(["--out"].to_vec(), 1u64, "--out") == .None
+    assert flag_present(args, 1u64, "--verify")
+    assert !flag_present(args, 1u64, "--skip")
+}
+
+test "ExitCode maps success failure and usage codes" {
+    assert ExitCode.Success.as_u8() == 0u8
+    assert ExitCode.Failure.as_u8() == 1u8
+    assert ExitCode.Usage.as_u8() == 64u8
+}

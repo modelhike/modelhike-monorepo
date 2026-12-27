@@ -1,0 +1,28 @@
+namespace repokit
+
+// Tests for checksum entry lookup and deterministic checksum-file merging.
+
+test "merge_checksum_text replaces one archive and sorts by filename" {
+    let merged = merge_checksum_text("aaaa  z.tar.gz\nbbbb  a.tar.gz\ncccc  m.tar.gz\n", "m.tar.gz", "dddd")
+    assert merged == "bbbb  a.tar.gz\ndddd  m.tar.gz\naaaa  z.tar.gz\n"
+}
+
+test "checksum_entry accepts standard and binary markers" {
+    let hash = checksum_entry("aaaa  other.zip\nbbbb  *example-0.4.0-windows-x86_64.zip\n", "example-0.4.0-windows-x86_64.zip") ?? ""
+    assert hash == "bbbb"
+    assert checksum_entry("aaaa  other.zip\n", "missing.zip") is .None
+}
+
+test "ChecksumFile reads and updates checksum entries without redundant writes" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/checksums")?
+        let file = ChecksumFile.at("/checksums/SHA256SUMS.txt")
+        assert file.lookup("archive.tar.gz")? is .None
+        assert file.upsert("archive.tar.gz", "abc123")?
+        assert file.lookup("archive.tar.gz")? == .Some("abc123")
+        assert !file.upsert("archive.tar.gz", "abc123")?
+        assert file.upsert("next.zip", "def456")?
+        let contents = std.sys.Fs.read_text(file.path)?
+        assert contents == "abc123  archive.tar.gz\ndef456  next.zip\n"
+    }
+}

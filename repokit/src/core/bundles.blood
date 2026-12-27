@@ -1,0 +1,21 @@
+namespace repokit
+
+// Reusable Blood service bundles for common `needs` combinations.
+// Import them from another package as `needs { repokit.Tooling }`.
+
+/// Filesystem, process, stdio, and environment authority for command-running tools.
+pub bundle Tooling = { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env }
+/// Filesystem and process authority, used by locking and container helpers.
+pub bundle FsProcess = { std.sys.Fs, std.sys.Process }
+/// Process, stdio, and environment authority without filesystem access.
+pub bundle ProcessStdioEnv = { std.sys.Process, std.sys.Stdio, std.sys.Env }
+/// Process and environment authority for capture/probe helpers.
+pub bundle ProcessEnv = { std.sys.Process, std.sys.Env }
+/// Filesystem, process, and environment authority without stdio.
+pub bundle FsProcessEnv = { std.sys.Fs, std.sys.Process, std.sys.Env }
+/// Filesystem, process, and stdio authority without environment reads.
+pub bundle FsProcessStdio = { std.sys.Fs, std.sys.Process, std.sys.Stdio }
+/// Filesystem and stdio authority for reporting commands.
+pub bundle FsStdio = { std.sys.Fs, std.sys.Stdio }
+/// Filesystem and environment authority for generated-asset readers.
+pub bundle FsEnv = { std.sys.Fs, std.sys.Env }

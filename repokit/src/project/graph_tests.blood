@@ -1,0 +1,61 @@
+namespace repokit
+
+fn graph_fixture() -> ProjectGraph {
+    ProjectGraph.of([
+        Project { id: "gamma", name: "gamma", dir_name: "gamma", path: "packages/gamma", kind: .BloodPackage, depends_on: ["beta"].to_vec() },
+        Project { id: "alpha", name: "alpha", dir_name: "alpha", path: "packages/alpha", kind: .BloodPackage },
+        Project { id: "beta", name: "beta", dir_name: "beta", path: "packages/beta", kind: .BloodPackage, depends_on: ["alpha"].to_vec() },
+    ].to_vec())
+}
+
+test "project graph topologically orders dependencies and preserves ties" {
+    let ordered = graph_fixture().topological_order()
+    assert ordered[0].id == "alpha"
+    assert ordered[1].id == "beta"
+    assert ordered[2].id == "gamma"
+}
+
+test "project graph path matching prefers the longest project prefix" {
+    let graph = ProjectGraph.of([
+        Project { id: "parent", name: "parent", dir_name: "parent", path: "packages", kind: .Custom },
+        Project { id: "child", name: "child", dir_name: "child", path: "packages/child", kind: .Custom },
+    ].to_vec())
+    let .Some(project) = graph.match_path("packages/child/src/file.blood") else { assert false; return }
+    assert project.id == "child"
+}
+
+test "project graph selects direct and transitive dependents and watch groups" {
+    let affected = graph_fixture().select_affected(
+        ChangeSet.from_paths(["packages/alpha/src/a.blood"]),
+        [WatchGroup { name: "automation", paths: ["tools", "workspace.blood"].to_vec() }].to_vec(),
+    )
+    assert affected.direct_ids == ["alpha"].to_vec()
+    assert affected.project_ids == ["alpha", "beta", "gamma"].to_vec()
+    assert affected.has_project("gamma")
+    assert !affected.has_watch_group("automation")
+    assert !affected.is_empty()
+    let watched = graph_fixture().select_affected(
+        ChangeSet.from_paths(["tools/src/main.blood"]),
+        [WatchGroup { name: "automation", paths: ["tools"].to_vec() }].to_vec(),
+    )
+    assert watched.has_watch_group("automation")
+    let ancestor_only = graph_fixture().select_affected(
+        ChangeSet.from_paths(["tools"]),
+        [WatchGroup { name: "nested", paths: ["tools/config"].to_vec() }].to_vec(),
+    )
+    assert !ancestor_only.has_watch_group("nested")
+    assert ProjectGraph.of(Vec.new<Project>()).select_affected(
+        ChangeSet.from_paths([]),
+        Vec.new<WatchGroup>(),
+    ).is_empty()
+}
+
+test "project graph reports dependents in topological order" {
+    assert graph_fixture().find("beta").is_some()
+    assert graph_fixture().by_kind(.BloodPackage).len() == 3u64
+    let dependents = graph_fixture().transitive_dependents("alpha")
+    assert dependents[0].id == "alpha"
+    assert dependents[1].id == "beta"
+    assert dependents[2].id == "gamma"
+    assert graph_fixture().direct_dependents("alpha")[0].id == "beta"
+}

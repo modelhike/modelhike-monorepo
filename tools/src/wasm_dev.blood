@@ -1,0 +1,122 @@
+namespace devtools
+
+pub struct WasmDevOverlay {
+    pub repository: repokit.Repository,
+    pub files: repokit.FileOverlay,
+}
+
+pub fn WasmDevOverlay.at(repository: repokit.Repository) -> WasmDevOverlay {
+    let root = repository.root
+    let cli_root = repository.path(ModelHikeProject.Cli.repo_path())
+    let files = repokit.FileOverlay.at(
+        repository.path(".git/wasm-dev-overlay"),
+        repository.file_lock("wasm-dev-overlay.lock"),
+        "repokit-wasm-dev-overlay-v1",
+        [
+            repokit.OverlayEntry {
+                target_path: std.path.join(cli_root, "src/wasm_playground/wasm_assets_embedded.blood"),
+                backup_name: "wasm_assets_embedded.blood",
+            },
+            repokit.OverlayEntry {
+                target_path: std.path.join(cli_root, "src/wasm_playground/embedded_tests.blood"),
+                backup_name: "embedded_tests.blood",
+            },
+        ].to_vec(),
+    ).with_compat_headers(["devtools-wasm-dev-overlay-v1"])
+    WasmDevOverlay { repository: repokit.Repository.at(root), files }
+}
+
+pub fn WasmDevOverlay.resolve(overlay: WasmDevOverlay) -> WasmDevOverlay needs { std.sys.Fs } fails { std.sys.IoError } {
+    WasmDevOverlay.at(overlay.repository.clone().resolve()?)
+}
+
+pub fn WasmDevOverlay.state_dir(overlay: WasmDevOverlay) -> str {
+    overlay.files.state_dir.clone()
+}
+
+pub fn WasmDevOverlay.wasm_path(overlay: WasmDevOverlay) -> str {
+    overlay.files.entries[0].target_path.clone()
+}
+
+pub fn WasmDevOverlay.tests_path(overlay: WasmDevOverlay) -> str {
+    overlay.files.entries[1].target_path.clone()
+}
+
+pub fn WasmDevOverlay.stub_source(_overlay: WasmDevOverlay) -> str {
+    """
+namespace modelhike_cli
+
+pub fn wasm_playground_wasm_base64() -> str {
+    ""
+}
+
+pub fn wasm_playground_wasm_bytes() -> Vec<u8> needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var_non_empty("MODELHIKE_WASM") is .Some(path) {
+        if try { std.sys.Fs.read(path)? }.ok() is .Some(bytes) { return bytes }
+    }
+    try {
+        std.enc.base64_decode_vec(std.bytes.of_str(wasm_playground_wasm_base64()), std.enc.Base64.Standard)?
+    } catch {
+        std.Malformed { .. } => Vec.new<u8>(),
+    }
+}
+"""
+}
+
+pub fn WasmDevOverlay.tests_source(overlay: WasmDevOverlay, real_tests: str) -> str {
+    let marker = "test \"embedded wasm binary matches source artifact\" {\n"
+    let split = try { std.text.split_once(real_tests, marker)? } catch {
+        std.NotFound { .. } => return real_tests.clone(),
+    }
+    let out = split.before.clone()
+    out.push("test \"embedded wasm binary is disabled by the development overlay\" {\n")
+    out.push("    assert wasm_playground_wasm_base64().is_empty()\n")
+    out.push("}\n\n")
+    out
+}
+
+pub fn WasmDevOverlay.apply(overlay: WasmDevOverlay) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let _ = repokit.write_text_if_changed(overlay.wasm_path(), overlay.stub_source())?
+    let tests = std.sys.Fs.read_text(overlay.tests_path())?
+    let _ = repokit.write_text_if_changed(overlay.tests_path(), overlay.tests_source(tests))?
+}
+
+pub fn WasmDevOverlay.on(overlay: WasmDevOverlay) -> bool needs { repokit.FsProcess } fails { std.sys.IoError, std.Malformed } {
+    let resolved = overlay.resolve()?
+    let files = resolved.files
+    files.lock.acquire()?
+    defer files.lock.release()?
+    if !files.begin_unlocked()? { return false }
+    resolved.apply()?
+    files.commit_unlocked(.Persistent)?
+    true
+}
+
+pub fn WasmDevOverlay.off(overlay: WasmDevOverlay) -> bool needs { repokit.FsProcess } fails { std.sys.IoError } {
+    overlay.resolve()?.files.restore()?
+}
+
+pub fn WasmDevOverlay.status(overlay: WasmDevOverlay) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    overlay.resolve()?.files.status()?.as_str()
+}
+
+pub fn WasmDevOverlay.active(overlay: WasmDevOverlay) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    overlay.resolve()?.files.is_active()?
+}
+
+pub fn WasmDevOverlay.assets_look_stub(overlay: WasmDevOverlay) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = overlay.resolve()?.wasm_path()
+    if !std.sys.Fs.exists(path)? { return true }
+    std.sys.Fs.stat(path)?.len < 1_000_000u64
+}
+
+pub fn WasmDevOverlay.refresh_after_regen(overlay: WasmDevOverlay) -> bool needs { repokit.FsProcess } fails { std.sys.IoError, std.Malformed } {
+    let resolved = overlay.resolve()?
+    if !resolved.files.is_active()? { return false }
+    let files = resolved.files
+    files.lock.acquire()?
+    defer files.lock.release()?
+    if !files.refresh_backups_unlocked()? { return false }
+    resolved.apply()?
+    true
+}

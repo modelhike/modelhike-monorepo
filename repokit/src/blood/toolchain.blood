@@ -1,0 +1,132 @@
+namespace repokit
+
+// Blood toolchain cache and download helpers.
+// Archives are verified by SHA-256 before extraction and installation.
+
+/// Identifies one Blood toolchain archive by release platform and checksum.
+pub struct BloodToolchainTarget {
+    /// Release platform slug such as `linux-arm64`.
+    pub platform: str,
+    /// Expected SHA-256 digest of the platform archive.
+    pub archive_sha256: str,
+}
+
+/// Repository, cache, and version context for managing Blood toolchains.
+pub struct BloodToolchain {
+    /// Repository used as the working directory for probes and downloads.
+    pub repository: Repository,
+    /// Root directory that contains per-platform toolchain caches.
+    pub cache_root: str,
+    /// Blood release version to resolve or install.
+    pub version: str,
+    /// Prefix used for status output.
+    pub log_prefix: str = "toolchain",
+}
+
+fn remove_file_or_warn(path: str, prefix: str) needs { std.sys.Fs, std.sys.Stdio } {
+    let removed = try { remove_file_if_exists(path)? } catch { std.sys.IoError { .. } => false }
+    if !removed {
+        let exists = try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+        if exists { std.sys.Stdio.eprintln("${prefix}: could not remove ${path}") }
+    }
+}
+
+fn remove_tree_or_warn(path: str, prefix: str) needs { std.sys.Fs, std.sys.Stdio } {
+    let removed = try { remove_tree_if_exists(path)? } catch { std.sys.IoError { .. } => false }
+    if !removed {
+        let exists = try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+        if exists { std.sys.Stdio.eprintln("${prefix}: could not remove temporary directory ${path}") }
+    }
+}
+
+/// Ensures this toolchain's verified archive for `target` is extracted in the cache.
+/// Reuses a cache hit when its `.archive-sha256` marker matches; otherwise downloads, verifies, extracts, and records it.
+pub fn BloodToolchain.ensure_cached(toolchain: BloodToolchain, target: BloodToolchainTarget) -> Option<str> needs { Tooling } fails { std.sys.IoError, std.Malformed } {
+    let root = toolchain.repository.root
+    let cache_root = toolchain.cache_root
+    let platform = target.platform
+    let version = toolchain.version
+    let expected = target.archive_sha256
+    let prefix = toolchain.log_prefix
+    let dir = std.path.join(cache_root, platform)
+    // The marker binds the extracted directory to the exact archive digest, so a
+    // stale cache is re-downloaded instead of silently reused.
+    let marker = std.path.join(dir, ".archive-sha256")
+    if std.sys.Fs.exists(std.path.join(dir, "blood"))? && std.sys.Fs.exists(marker)? {
+        if std.text.trim(std.sys.Fs.read_text(marker)?) == expected { return .Some(dir) }
+    }
+    std.sys.Fs.make_dir_all(cache_root)?
+    let archive = std.path.join(cache_root, "blood-${version}-${platform}.tar.gz")
+    let url = "https://github.com/anomalyco/blood/releases/download/v${version}/blood-${version}-${platform}.tar.gz"
+    std.sys.Stdio.write_out(std.bytes.of_str("${prefix}: downloading Blood ${version} (${platform})\n"))?
+    let download = run_step(simple_step("download Blood ${platform}", "curl", ["-fL", "--retry", "3", "--retry-delay", "2", "-o", archive.clone(), url].to_vec(), root))?
+    if download != 0u8 { return .None }
+    // Verify the downloaded archive before extracting any executable from it.
+    let actual = sha256_bytes_hex(std.sys.Fs.read(archive)?)
+    if actual != expected {
+        remove_file_or_warn(archive, prefix)
+        std.sys.Stdio.eprintln("${prefix}: Blood archive checksum mismatch for ${platform}")
+        return .None
+    }
+    let listing_output = capture_step(simple_step("list Blood archive", "tar", ["-tzf", archive.clone()].to_vec(), root))?
+    if output_code(listing_output) != 0u8 { return .None }
+    let archive_root = blood_archive_root(output_text(listing_output)) ?? {
+        std.sys.Stdio.eprintln("${prefix}: Blood archive for ${platform} has no blood executable")
+        return .None
+    }
+    let tmp = std.path.join(cache_root, ".extract-${platform}-${std.sys.Process.pid()}")
+    let _ = remove_tree_if_exists(tmp)?
+    std.sys.Fs.make_dir_all(tmp)?
+    let extract = run_step(simple_step("extract Blood ${platform}", "tar", ["-xzf", archive.clone(), "-C", tmp.clone()].to_vec(), root))?
+    if extract != 0u8 { return .None }
+    let src = if archive_root.is_empty() { tmp.clone() } else { std.path.join(tmp, archive_root) }
+    let _ = remove_tree_if_exists(dir)?
+    let moved = run_step(simple_step("install cached Blood ${platform}", "mv", [src, dir.clone()].to_vec(), root))?
+    if moved != 0u8 { return .None }
+    remove_tree_or_warn(tmp, prefix)
+    remove_file_or_warn(archive, prefix)
+    std.sys.write_text(marker, "${expected}\n")?
+    .Some(dir)
+}
+
+pub fn BloodToolchain.cached_executable(toolchain: BloodToolchain, target: BloodToolchainTarget) -> Option<str> needs { Tooling } fails { std.sys.IoError, std.Malformed } {
+    match toolchain.ensure_cached(target)? {
+        .Some(directory) => .Some(std.path.join(directory, "blood")),
+        .None => .None,
+    }
+}
+
+/// Finds a host Blood executable from `BLOOD`, `PATH`, `~/.blood/toolchains`, or this toolchain's verified macOS cache.
+/// Returns it only when `--version` contains this toolchain's configured version.
+pub fn BloodToolchain.resolve_host(toolchain: BloodToolchain, macos_target: BloodToolchainTarget) -> Option<str> needs { Tooling } fails { std.sys.IoError, std.Malformed } {
+    let root = toolchain.repository.root
+    let version = toolchain.version
+    let candidate = if std.sys.Env.var_non_empty("BLOOD") is .Some(path) {
+        path
+    } else {
+        let found = capture_trimmed("which", ["blood"].to_vec(), root)?
+        if !found.is_empty() {
+            found
+        } else {
+            let home_blood = match std.sys.Env.var_non_empty("HOME") {
+                .Some(home) => std.path.join(home, ".blood/toolchains/v${version}/blood"),
+                .None => "",
+            }
+            if !home_blood.is_empty() && std.sys.Fs.exists(home_blood)? {
+                home_blood
+            } else {
+                match toolchain.cached_executable(macos_target)? {
+                    .Some(executable) => executable,
+                    .None => "",
+                }
+            }
+        }
+    }
+    if candidate.is_empty() { return .None }
+    let probe = simple_step("probe Blood version", candidate, ["--version"].to_vec(), root)
+        .env_var("BLOOD_TOOLCHAIN_ACTIVE", "0")
+    let output = capture_step(probe)?
+    if output_code(output) != 0u8 { return .None }
+    let text = std.text.trim(output_text(output))
+    if std.text.contains(text, version) { .Some(candidate) } else { .None }
+}

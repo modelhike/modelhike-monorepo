@@ -1,0 +1,19 @@
+namespace repokit
+
+// Tests for template substitution.
+
+test "text templates substitute named values" {
+    let rendered = TextTemplate.from("version=@VERSION@ sha=@SHA256@\n")
+        .with_value("VERSION", "0.4.0")
+        .with_value("SHA256", "HASH")
+        .render()
+    assert rendered == "version=0.4.0 sha=HASH\n"
+}
+
+test "push_unique preserves first occurrence order" {
+    let values = Vec.new<str>()
+    push_unique(mut values, "alpha")
+    push_unique(mut values, "beta")
+    push_unique(mut values, "alpha")
+    assert values == ["alpha", "beta"].to_vec()
+}

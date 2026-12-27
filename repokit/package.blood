@@ -1,0 +1,7 @@
+Package {
+    name: "repokit"
+    version: "0.1.0"
+    entry: "repokit.main"
+    ffi: Ffi {}
+    deps: []
+}

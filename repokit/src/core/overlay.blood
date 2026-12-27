@@ -1,0 +1,163 @@
+namespace repokit
+
+@derive(Copy, Eq, Show)
+pub enum OverlayMode {
+    Persistent,
+    Temporary,
+}
+
+@derive(Copy, Eq, Show)
+pub enum OverlayStatus {
+    Inactive,
+    Active(OverlayMode),
+    Interrupted,
+}
+
+@derive(cli.Value, std.Eq, Copy, std.Show)
+pub enum OverlayAction {
+    On,
+    Off,
+    Restore,
+    Status,
+}
+
+pub struct OverlayEntry {
+    pub target_path: str,
+    pub backup_name: str,
+}
+
+pub struct FileOverlay {
+    pub state_dir: str,
+    pub lock: FileLock,
+    pub header: str,
+    pub compat_headers: Vec<str>,
+    pub entries: Vec<OverlayEntry>,
+}
+
+pub fn OverlayMode.as_str(mode: OverlayMode) -> str {
+    match mode {
+        .Persistent => "persistent",
+        .Temporary => "temporary",
+    }
+}
+
+pub fn OverlayStatus.as_str(status: OverlayStatus) -> str {
+    match status {
+        .Inactive => "inactive",
+        .Active(.Persistent) => "active-persistent",
+        .Active(.Temporary) => "active-temporary",
+        .Interrupted => "interrupted",
+    }
+}
+
+pub fn OverlayStatus.is_active(status: OverlayStatus) -> bool {
+    match status {
+        .Active(_) => true,
+        _ => false,
+    }
+}
+
+pub fn FileOverlay.at(state_dir: str, move lock: FileLock, header: str, move entries: Vec<OverlayEntry>) -> FileOverlay {
+    FileOverlay { state_dir: state_dir.clone(), lock, header: header.clone(), compat_headers: Vec.new<str>(), entries }
+}
+
+pub fn FileOverlay.with_compat_headers(move overlay: FileOverlay, headers: [str]) -> FileOverlay {
+    overlay.compat_headers = headers.to_vec()
+    overlay
+}
+
+pub fn FileOverlay.session_path(overlay: FileOverlay) -> str {
+    std.path.join(overlay.state_dir, "session")
+}
+
+pub fn FileOverlay.active_path(overlay: FileOverlay) -> str {
+    std.path.join(overlay.state_dir, "active")
+}
+
+pub fn FileOverlay.backup_path(overlay: FileOverlay, name: str) -> str {
+    std.path.join(overlay.state_dir, name)
+}
+
+pub fn FileOverlay.session_mode(overlay: FileOverlay) -> Option<OverlayMode> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = overlay.session_path()
+    if !std.sys.Fs.exists(path)? { return .None }
+    let text = try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => return .None,
+    }
+    let accepted = text.starts_with("${overlay.header}\n")
+    for header in overlay.compat_headers {
+        if text.starts_with("${header}\n") { accepted = true }
+    }
+    if !accepted { return .None }
+    let mode: Option<OverlayMode> = .None
+    for line in text.lines() {
+        if line.starts_with("mode=") {
+            match line["mode=".len()..line.len()] {
+                "persistent" => mode = .Some(.Persistent),
+                "temporary" => mode = .Some(.Temporary),
+                _ => return .None,
+            }
+        }
+    }
+    if mode.is_some() { mode } else { .Some(.Persistent) }
+}
+
+pub fn FileOverlay.is_active(overlay: FileOverlay) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    overlay.session_mode()?.is_some()
+}
+
+pub fn FileOverlay.status(overlay: FileOverlay) -> OverlayStatus needs { std.sys.Fs } fails { std.sys.IoError } {
+    if overlay.session_mode()? is .Some(mode) { return .Active(mode) }
+    if std.sys.Fs.exists(overlay.state_dir)? { .Interrupted } else { .Inactive }
+}
+
+pub fn FileOverlay.begin_unlocked(overlay: FileOverlay) -> bool needs { FsProcess } fails { std.sys.IoError } {
+    if overlay.session_mode()? is .Some(.Persistent) { return false }
+    if std.sys.Fs.exists(overlay.state_dir)? {
+        let _ = overlay.restore_unlocked()?
+    }
+    std.sys.Fs.make_dir_all(overlay.state_dir)?
+    for entry in overlay.entries {
+        if std.sys.Fs.exists(entry.target_path)? {
+            copy_bytes_if_changed(entry.target_path, overlay.backup_path(entry.backup_name))?
+        }
+    }
+    std.sys.write_text(overlay.active_path(), "pid=${std.sys.Process.pid()}\n")?
+    true
+}
+
+pub fn FileOverlay.commit_unlocked(overlay: FileOverlay, mode: OverlayMode) needs { FsProcess } fails { std.sys.IoError } {
+    std.sys.write_text(
+        overlay.session_path(),
+        "${overlay.header}\nmode=${mode.as_str()}\npid=${std.sys.Process.pid()}\n",
+    )?
+}
+
+pub fn FileOverlay.restore_unlocked(overlay: FileOverlay) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(overlay.state_dir)? { return false }
+    let restored = false
+    for entry in overlay.entries {
+        let backup = overlay.backup_path(entry.backup_name)
+        if std.sys.Fs.exists(backup)? && copy_bytes_if_changed(backup, entry.target_path)? {
+            restored = true
+        }
+    }
+    std.sys.Fs.remove_tree(overlay.state_dir)?
+    restored
+}
+
+pub fn FileOverlay.restore(overlay: FileOverlay) -> bool needs { FsProcess } fails { std.sys.IoError } {
+    overlay.lock.acquire()?
+    defer overlay.lock.release()?
+    overlay.restore_unlocked()?
+}
+
+pub fn FileOverlay.refresh_backups_unlocked(overlay: FileOverlay) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !overlay.is_active()? { return false }
+    for entry in overlay.entries {
+        if std.sys.Fs.exists(entry.target_path)? {
+            copy_bytes_if_changed(entry.target_path, overlay.backup_path(entry.backup_name))?
+        }
+    }
+    true
+}

@@ -1,0 +1,149 @@
+namespace devtools
+
+pub struct ModelHikeMonorepo {
+    pub repo: repokit.Monorepo,
+    pub workspace: repokit.BloodWorkspace,
+}
+
+pub fn ModelHikeMonorepo.at(root: str) -> ModelHikeMonorepo {
+    let projects = Vec.new<repokit.Project>()
+    for project in ModelHikeProject.all() {
+        projects.push(project.to_repokit_project())
+    }
+    let repo = repokit.Monorepo.new(
+        repokit.Repository.at(root),
+        repokit.ProjectGraph.of(projects),
+        [
+            repokit.WatchGroup { name: "tooling", paths: ["tools", "repokit", "workspace.blood"].to_vec() },
+            repokit.WatchGroup {
+                name: "repo",
+                paths: ["justfile", "workspace.blood", "src/workspace.blood", "src/blood-lint.json", "scripts", "ecosystem/release", "ecosystem/windows"].to_vec(),
+            },
+        ].to_vec(),
+    )
+    let workspace = repo.blood_workspace("src")
+        .with_compat_headers(["devtools-workspace-overlay-v1"])
+    ModelHikeMonorepo { repo, workspace }
+}
+
+pub fn ModelHikeMonorepo.repository(monorepo: ModelHikeMonorepo) -> repokit.Repository {
+    monorepo.repo.repository.clone()
+}
+
+pub fn ModelHikeMonorepo.graph(monorepo: ModelHikeMonorepo) -> repokit.ProjectGraph {
+    monorepo.repo.graph.clone()
+}
+
+pub fn ModelHikeMonorepo.affected(monorepo: ModelHikeMonorepo) -> repokit.AffectedSet needs { repokit.FsProcessEnv } fails { std.sys.IoError } {
+    monorepo.repo.affected()?
+}
+
+pub fn ModelHikeMonorepo.package_version(monorepo: ModelHikeMonorepo, project: ModelHikeProject) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let manifest_path = std.path.join(
+        monorepo.repository().path(project.repo_path()),
+        "package.blood",
+    )
+    if !std.sys.Fs.exists(manifest_path)? { return .None }
+    let manifest = try { std.sys.Fs.read_text(manifest_path)? } catch {
+        std.Malformed { .. } => return .None,
+        _ => ?,
+    }
+    let version = repokit.BloodManifest.from(manifest).version() ?? ""
+    if version.is_empty() { .None } else { .Some(version) }
+}
+
+pub fn ModelHikeMonorepo.verify(monorepo: ModelHikeMonorepo) -> VerificationSuite {
+    VerificationSuite { monorepo: monorepo.clone() }
+}
+
+pub fn ModelHikeMonorepo.regenerator(monorepo: ModelHikeMonorepo) -> AssetRegenerator {
+    AssetRegenerator { monorepo: monorepo.clone() }
+}
+
+pub fn ModelHikeMonorepo.wasm_dev(monorepo: ModelHikeMonorepo) -> WasmDevOverlay {
+    WasmDevOverlay.at(monorepo.repository())
+}
+
+pub fn ModelHikeMonorepo.docs(monorepo: ModelHikeMonorepo) -> DocsSite {
+    DocsSite.bun(monorepo.repository())
+}
+
+pub fn ModelHikeMonorepo.release(monorepo: ModelHikeMonorepo) -> ReleaseManager {
+    ReleaseManager { monorepo: monorepo.clone() }
+}
+
+pub fn ModelHikeMonorepo.pipeline(monorepo: ModelHikeMonorepo) -> ModelHikeReleasePipeline {
+    ModelHikeReleasePipeline.at(monorepo)
+}
+
+fn kind_name(kind: repokit.ProjectKind) -> str {
+    match kind {
+        .BloodPackage => "blood",
+        .ScriptSite => "script",
+        .Custom => "custom",
+    }
+}
+
+pub fn ModelHikeMonorepo.print_projects(monorepo: ModelHikeMonorepo) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(std.bytes.of_str("id\tkind\tpath\tdeps\n"))?
+    for project in monorepo.graph().topological_order() {
+        std.sys.Stdio.write_out(std.bytes.of_str(
+            "${project.id}\t${kind_name(project.kind)}\t${project.path}\t${std.text.join(project.depends_on, ",")}\n",
+        ))?
+    }
+    0u8
+}
+
+fn write_overlay_result(label: str, action: repokit.OverlayAction, changed: bool, status_text: str) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    match action {
+        .On => std.sys.Stdio.write_out(std.bytes.of_str(if changed { "${label}: on\n" } else { "${label}: already active\n" }))?,
+        .Off => std.sys.Stdio.write_out(std.bytes.of_str("${label}: off\n"))?,
+        .Restore => std.sys.Stdio.write_out(std.bytes.of_str("${label}: restored\n"))?,
+        .Status => std.sys.Stdio.write_out(std.bytes.of_str("${label}: ${status_text}\n"))?,
+    }
+    0u8
+}
+
+pub fn ModelHikeMonorepo.run_overlay(monorepo: ModelHikeMonorepo, action: repokit.OverlayAction) -> u8 needs { repokit.FsProcessStdio } fails { std.sys.IoError, std.Malformed } {
+    match action {
+        .On => write_overlay_result("overlay", action, monorepo.workspace.overlay_on()?, "")?,
+        .Off => {
+            let _ = monorepo.workspace.overlay_off()?
+            write_overlay_result("overlay", action, false, "")?
+        },
+        .Restore => {
+            let _ = monorepo.workspace.overlay_off()?
+            write_overlay_result("overlay", action, false, "")?
+        },
+        .Status => write_overlay_result("overlay", action, false, monorepo.workspace.overlay_status()?.as_str())?,
+    }
+}
+
+pub fn ModelHikeMonorepo.run_wasm_dev(monorepo: ModelHikeMonorepo, action: repokit.OverlayAction) -> u8 needs { repokit.FsProcessStdio } fails { std.sys.IoError, std.Malformed } {
+    let overlay = monorepo.wasm_dev()
+    match action {
+        .On => write_overlay_result("wasm dev overlay", action, overlay.on()?, "")?,
+        .Off => write_overlay_result("wasm dev overlay", action, overlay.off()?, "")?,
+        .Restore => write_overlay_result("wasm dev overlay", action, overlay.off()?, "")?,
+        .Status => write_overlay_result("wasm dev overlay", action, false, overlay.status()?)?,
+    }
+}
+
+pub fn ModelHikeMonorepo.resolve_workspace_member(member: str) -> Option<str> {
+    if member.is_empty() { return .Some("") }
+    match ModelHikeProject.parse(member) {
+        .Some(project) if project.is_blood_package() => .Some(project.dir_name()),
+        _ => .None,
+    }
+}
+
+pub fn ModelHikeMonorepo.run_workspace_passthrough(monorepo: ModelHikeMonorepo, member: str, move args: Vec<str>) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let selected = ModelHikeMonorepo.resolve_workspace_member(member)
+    let .Some(directory) = selected else {
+        std.sys.Stdio.eprintln("workspace: unknown Blood project '${member}'")
+        return repokit.ExitCode.Usage.as_u8()
+    }
+    let command = monorepo.workspace.blood("workspace ${std.text.join(args, " ")}", directory)
+        .with_args(args)
+    monorepo.workspace.run(command)?
+}

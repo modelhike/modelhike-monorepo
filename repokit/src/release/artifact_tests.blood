@@ -1,0 +1,76 @@
+namespace repokit
+
+// Release artifact path and publication checks.
+
+test "release artifact derives portable filenames and paths" {
+    let artifact = ReleaseArtifact {
+        repository: Repository.at("/repo"),
+        product: "tool",
+        version: "1.2.3",
+        platform: TargetPlatform { platform: "linux-x86_64", format: .TarGz, executable_suffix: "" },
+        staging_dir: "/repo/.git/stage",
+        output_dir: "/repo/dist",
+        license_source: "/repo/LICENSE",
+        checksum_file: "/repo/dist/SHA256SUMS.txt",
+    }
+    assert artifact.binary_path() == "/repo/.git/stage/tool"
+    assert artifact.license_path() == "/repo/.git/stage/LICENSE"
+    assert artifact.archive_path() == "/repo/dist/tool-1.2.3-linux-x86_64.tar.gz"
+}
+
+test "release artifact archive bytes and checksum are stable across runs" {
+    provide { std.sys.Host } {
+        let temp = std.test.TempDir.with_prefix("repokit-release")?
+        defer std.test.TempDir.close_quiet(move temp)
+        let root = temp.path()
+        let repository = Repository.at(root)
+        let os_name = repository.command("read test host OS", "uname").with_args(["-s"]).capture_trimmed()?
+        let arch_name = repository.command("read test host architecture", "uname").with_args(["-m"]).capture_trimmed()?
+        let platform = match TargetPlatform.for_host(os_name, arch_name) {
+            .Some(target) => target,
+            .None => {
+                assert false
+                return
+            },
+        }
+        assert command_exists("touch", root)
+        if platform.format == .TarGz {
+            assert command_exists("tar", root)
+            assert command_exists("gzip", root)
+        } else {
+            assert command_exists("zip", root) || command_exists("powershell", root) || command_exists("pwsh", root)
+        }
+
+        let stage = std.path.join(root, "stage")
+        let output = std.path.join(root, "dist")
+        let license = std.path.join(root, "LICENSE.source")
+        std.sys.Fs.make_dir_all(stage)?
+        std.sys.write_text(license, "Fixture license\n")?
+        let artifact = ReleaseArtifact {
+            repository,
+            product: "fixture-tool",
+            version: "1.2.3",
+            platform: platform.clone(),
+            staging_dir: stage,
+            output_dir: output,
+            license_source: license,
+            checksum_file: std.path.join(output, "SHA256SUMS.txt"),
+        }
+        std.sys.write_text(artifact.binary_path(), "fixture executable\n")?
+
+        let first = artifact.package()?
+        assert first.code == 0u8
+        let first_bytes = std.sys.Fs.read(first.archive_path)?
+        assert first.sha256 == sha256_bytes_hex(first_bytes)
+        let first_checksums = std.sys.Fs.read_text(first.checksum_file)?
+        assert checksum_entry(first_checksums, platform.archive_name("fixture-tool", "1.2.3")) == .Some(first.sha256.clone())
+
+        let second = artifact.package()?
+        assert second.code == 0u8
+        assert second.sha256 == first.sha256
+        assert bytes_equal(first_bytes, std.sys.Fs.read(second.archive_path)?)
+        let second_checksums = std.sys.Fs.read_text(second.checksum_file)?
+        assert second_checksums.lines().len() == 1u64
+        assert checksum_entry(second_checksums, platform.archive_name("fixture-tool", "1.2.3")) == .Some(second.sha256)
+    }
+}

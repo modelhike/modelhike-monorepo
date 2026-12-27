@@ -1,0 +1,42 @@
+namespace devtools
+
+pub struct DocsSite {
+    pub scripts: repokit.ScriptProject,
+}
+
+pub fn DocsSite.bun(repository: repokit.Repository) -> DocsSite {
+    DocsSite { scripts: repokit.ScriptProject.bun(repository, ModelHikeProject.Docs.repo_path()) }
+}
+
+pub fn DocsSite.script(site: DocsSite, script: DocsScript) -> repokit.ScriptCommand {
+    site.scripts.script(script.script_name())
+}
+
+pub fn DocsSite.install(site: DocsSite) -> repokit.Command {
+    site.scripts.install_command()
+}
+
+pub fn DocsSite.check(site: DocsSite) -> u8 needs { repokit.ProcessStdioEnv } fails { std.sys.IoError } {
+    site.script(.Check).run()?
+}
+
+pub fn DocsSite.verify(site: DocsSite) -> u8 needs { repokit.ProcessStdioEnv } fails { std.sys.IoError } {
+    repokit.command_plan()
+        .then(site.script(.Build).command())
+        .then(site.script(.Smoke).command())
+        .then(site.script(.SmokeModel).command())
+        .then(site.script(.SmokeLab).command())
+        .run()?
+}
+
+pub fn DocsSite.full_verify(site: DocsSite, width: u64) -> u8 needs { repokit.ProcessStdioEnv } fails { std.sys.IoError } {
+    let build = site.script(.Build).run()?
+    if build != 0u8 { return build }
+    repokit.command_plan()
+        .then(site.script(.Smoke).with_args(["--build-apps"]).command())
+        .then(site.script(.SmokeModel).command())
+        .then(site.script(.SmokeLab).command())
+        .then(site.script(.SmokeUi).command())
+        .then(site.script(.SmokePlayground).command())
+        .run_parallel(width)?
+}

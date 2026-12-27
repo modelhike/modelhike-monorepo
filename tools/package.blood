@@ -1,0 +1,9 @@
+Package {
+    name: "devtools"
+    version: "0.0.1"
+    entry: "devtools.main"
+    ffi: Ffi {}
+    deps: [
+        Dep { name: "repokit", source: .Path { path: "../repokit" }, caps: [.Env, .Fs, .Process] }
+    ]
+}

@@ -13,20 +13,27 @@ This repository is the integration monorepo for the canonical ModelHike packages
 | [`modelhike/modelhike-blueprints`](https://github.com/modelhike/modelhike-blueprints) | `modelhike_blueprints` | Official embedded blueprint collection and offline WASM playground bridge/UI |
 | [`modelhike/modelhike-cli`](https://github.com/modelhike/modelhike-cli) | `modelhike_cli` | Non-interactive CLI, reusable automation engine, devtester, and localhost WASM playground server |
 | [`modelhike/website-docs-markdoc`](https://github.com/modelhike/website-docs-markdoc) | documentation | Markdoc, SolidJS, and Bun documentation website and browser model lab |
+| [`modelhike/homebrew-tap`](https://github.com/modelhike/homebrew-tap) | Homebrew tap | Homebrew formula for macOS and Linux installs |
 | [`modelhike/modelhike-monorepo`](https://github.com/modelhike/modelhike-monorepo) | workspace | Integration workspace and cross-package development environment |
 
 ## Prerequisites
 
-- Blood 0.0.22
+- Blood 0.0.25
 - Clang 16 or newer
-- A POSIX shell on macOS 15+ arm64, Linux x86-64-v3, Linux arm64, or Windows with WSL for the workspace commands
+- `just` 1.58.0 for the repository command catalog
+- A POSIX shell and standard POSIX utilities on macOS 15+ arm64, Linux x86-64-v3, Linux arm64, or Windows with WSL for workspace locking and `just` recipe execution
 - Node.js 20 or newer for tests that execute the JavaScript conformance harness
+- Bun 1.5 or newer for the documentation site
 
-Blood 0.0.22 also ships an experimental native Windows x86-64 compiler. See the [Blood release](https://github.com/anomalyco/blood/releases/tag/v0.0.22) and the [Windows setup guide](web/website-docs-markdoc/content/windows.mdoc).
+Blood 0.0.25 also ships an experimental native Windows x86-64 compiler. See the [Blood release](https://github.com/anomalyco/blood/releases/tag/v0.0.25) and the [Windows setup guide](web/website-docs-markdoc/content/windows.mdoc).
 
 ## Workspace layout
 
 ```text
+workspace.blood          # tooling workspace: tools + repokit
+justfile
+repokit/                 # reusable zero-dependency repository maintenance DSL
+tools/                   # ModelHike-specific orchestration (devtools)
 src/
 ├── workspace.blood
 ├── package.lock
@@ -37,45 +44,51 @@ src/
 └── modelhike-cli/
 web/
 └── website-docs-markdoc/
+ecosystem/
+├── homebrew/            # modelhike/homebrew-tap submodule
+├── release/             # release archive builder and asset contract
+└── windows/             # WinGet manifest templates
 ```
 
-The directories under `src/` are the canonical package repositories, registered in the published monorepo as Git submodules. The documentation website is also a dedicated repository, registered at `web/website-docs-markdoc`.
+The directories under `src/` are the canonical package repositories, registered in the published monorepo as Git submodules. The documentation website is also a dedicated repository, registered at `web/website-docs-markdoc`. The Homebrew tap is registered at `ecosystem/homebrew`; the release and Windows installer templates under `ecosystem/` stay in the monorepo. See [`ecosystem/README.md`](ecosystem/README.md).
 
 ## Why the workspace overlay exists
 
-Package manifests use canonical Git dependency URLs, for example `github:modelhike/modelhike@vX.Y.Z`, so every package works standalone. Blood 0.0.22 intentionally refuses an external Git dependency when it has the same name as a local workspace member. The `scripts/workspace` helper is therefore used for monorepo development:
+Package manifests use canonical Git dependency URLs, for example `github:modelhike/modelhike@vX.Y.Z`, so every package works standalone. Blood 0.0.25 intentionally refuses an external Git dependency when it has the same name as a local workspace member. The Blood tooling workspace at the repository root contains two packages: `repokit/` (the reusable zero-dependency helpers) and `tools/` (ModelHike-specific commands, which depends on `repokit` through the root `workspace.blood`). The tooling applies a development overlay for monorepo commands:
 
 1. It backs up each member manifest.
-2. It temporarily rewrites sibling Git dependencies to local `.Path` dependencies.
+2. It rewrites sibling Git dependencies to local `.Path` dependencies.
 3. It removes member-level `toolchain:` lines because Blood workspace pins belong in `workspace.blood`.
 4. It runs the requested Blood command from `src/`.
-5. It restores every manifest byte-for-byte when the command exits, including after most interruptions.
+5. It restores every manifest byte-for-byte when the command exits, and recovers byte-for-byte after interrupted runs.
 
-Do not edit `src/*/package.blood` while an overlay command is active. If a run is interrupted before cleanup, restore with:
+Most commands apply the overlay only for one invocation. For a long editing session, `just overlay-on` applies it once, after which raw `blood` commands can be run directly; use `just overlay-off` when finished. Do not edit `src/*/package.blood` while an overlay is active. If a run is interrupted before cleanup, restore with:
 
 ```sh
-scripts/workspace restore
+just overlay-restore
 ```
 
 ## Quick start
 
-Run the workspace verification gate:
+Run the workspace verification gate and build the CLI:
 
 ```sh
-scripts/workspace check
-scripts/workspace lint
-BLOOD_NO_VERDICT_CACHE=1 scripts/workspace test
+just gate
+just build-cli
 ```
 
-Build the CLI:
+Useful development loops are exposed by the self-documenting `justfile`:
 
 ```sh
-mkdir -p bin
-scripts/workspace build modelhike_cli.main -o ../bin/modelhike
-
-# run a package-directory workflow while still using workspace dependency resolution
-scripts/workspace --in modelhike run modelhike.embedding.main
+just --list          # every repository command
+just fast-core       # focused core test loop
+just fast-cli        # focused CLI test loop
+just medium          # tests affected by current Git changes
+just regen all       # regenerate embedded DSL, blueprint, and playground assets
+just docs-verify     # docs build plus non-browser smokes
 ```
+
+For a raw workspace Blood command, use `just workspace ...`; for example `just workspace --in modelhike run modelhike.embedding.main`.
 
 Try the HelpDesk example used throughout the documentation.
 
@@ -115,21 +128,23 @@ After declaring dependencies and grants, run `blood pkg lock`.
 
 ## Generated assets
 
-Blood has no compile-time filesystem access, so DSL schemas, blueprint resources, playground web assets, verification fixtures, and the playground WASM binary are embedded by generator tools and committed with digest-pinning tests. Do not hand-edit generated files. Regeneration commands are documented in each package's `AGENTS.md` and `CONTRIBUTING.md`.
+Blood has no compile-time filesystem access, so DSL schemas, blueprint resources, playground web assets, verification fixtures, and the playground WASM binary are embedded by generator tools and committed with digest-pinning tests. Do not hand-edit generated files. Run `just regen dsl`, `just regen blueprints`, `just regen playground`, or `just regen all`; the generators compare bytes before writing and use input fingerprints to skip unchanged work. Regeneration commands are also documented in each package's `AGENTS.md` and `CONTRIBUTING.md`.
+
+The 5 MB embedded playground WASM dominates ordinary CLI compile cost. During CLI-focused development, `just wasm-dev-on` replaces only that generated embedded blob with a small development stub while keeping byte-identical backups; pass `--wasm` or set `MODELHIKE_WASM` when running the playground. Run `just wasm-dev-off` before release packaging or committing generated playground assets.
 
 ## Release preparation sequence
 
-The package locks that depend on sibling Git repositories contain commit hashes, so they are generated after those dependency repositories have commits and tags. The intended maintainer sequence, written here with `vX.Y.Z` as the release tag, is:
+The package locks that depend on sibling Git repositories contain commit hashes, so they are generated after those dependency repositories have commits and tags. `regex_builder` versions independently of the ModelHike packages, so it takes its own tag (for example `v0.3.0`) while `modelhike`, `modelhike-blueprints`, and `modelhike-cli` share the release tag (for example `v0.6.0`). The intended maintainer sequence is:
 
-1. Bump the package version in `src/regex_builder/package.blood`; commit, tag `src/regex_builder` as `vX.Y.Z`, and push `main` and the tag (or use a local `BLOOD_GIT` wrapper for pre-push verification).
-2. Point `src/modelhike`'s sibling dependency at the new tag and bump its package version; run `scripts/lock-package.sh modelhike`; commit the manifest and lock, tag as `vX.Y.Z`, and push before locking downstream packages.
-3. Do the same in `src/modelhike-blueprints`: update its `modelhike` dependency tag and package version, run `scripts/lock-package.sh modelhike-blueprints`, commit, tag as `vX.Y.Z`, and push before locking the CLI.
-4. Do the same in `src/modelhike-cli` for both sibling dependency tags; run `scripts/lock-package.sh modelhike-cli`; commit, tag as `vX.Y.Z`, and push.
+1. Bump the package version in `src/regex_builder/package.blood`; commit, tag `src/regex_builder` with its own version tag, and push `main` and the tag (or use a local `BLOOD_GIT` wrapper for pre-push verification).
+2. Point `src/modelhike`'s sibling dependency at the new `regex_builder` tag and bump its package version; run `just lock-package modelhike`; commit the manifest and lock, tag as `vX.Y.Z`, and push before locking downstream packages.
+3. Do the same in `src/modelhike-blueprints`: update its `modelhike` dependency tag and package version, run `just lock-package modelhike-blueprints`, commit, tag as `vX.Y.Z`, and push before locking the CLI.
+4. Do the same in `src/modelhike-cli` for both sibling dependency tags; run `just lock-package modelhike-cli`; commit, tag as `vX.Y.Z`, and push.
 5. Stage the updated submodule gitlinks in this monorepo, commit, tag the monorepo as `vX.Y.Z`, and push `modelhike-monorepo`.
 
 Tag commits must contain the updated sibling dependency tags: a downstream package can only be locked after its upstream tags are pushed, and cutting a tag before committing the dependency bump leaves the tagged manifest pointing at the previous release.
 
-`scripts/lock-package.sh` verifies that generated locks use canonical GitHub URLs, rejects locks containing local paths, and checks that sibling dependencies pin the `v`-prefixed tag of the package's own version field, so the script needs no per-release edits. For pre-push verification, Blood can use a local `BLOOD_GIT` wrapper that maps the canonical GitHub URLs to local repositories while preserving the canonical mirror identity expected by Blood's anti-rewrite checks; such a wrapper is a local development tool and is intentionally not committed.
+`just lock-package <package>` verifies that generated locks use canonical GitHub URLs, rejects locks containing local paths, and checks that every sibling dependency pins the `v`-prefixed tag declared for it in the package manifest, so the tooling needs no per-release edits. For pre-push verification, Blood can use a local `BLOOD_GIT` wrapper that maps the canonical GitHub URLs to local repositories while preserving the canonical mirror identity expected by Blood's anti-rewrite checks; such a wrapper is a local development tool and is intentionally not committed.
 
 ## Documentation
 

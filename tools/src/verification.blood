@@ -1,0 +1,124 @@
+namespace devtools
+
+pub struct VerificationSuite {
+    pub monorepo: ModelHikeMonorepo,
+}
+
+pub fn VerificationSuite.check(suite: VerificationSuite) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let workspace = suite.monorepo.workspace
+    workspace.run(workspace.check())?
+}
+
+pub fn VerificationSuite.lint(suite: VerificationSuite) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let workspace = suite.monorepo.workspace
+    workspace.run(workspace.lint())?
+}
+
+pub fn VerificationSuite.test(suite: VerificationSuite, no_cache: bool) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let workspace = suite.monorepo.workspace
+    workspace.run(workspace.test(no_cache))?
+}
+
+pub fn VerificationSuite.affected(suite: VerificationSuite) -> repokit.AffectedSet needs { repokit.FsProcessEnv } fails { std.sys.IoError } {
+    suite.monorepo.affected()?
+}
+
+pub fn VerificationSuite.format_affected(affected: repokit.AffectedSet) -> str {
+    let packages = Vec.new<str>()
+    for project in ModelHikeProject.all() {
+        if project.is_blood_package() && affected.project_ids.contains(project.id()) {
+            packages.push(project.dir_name())
+        }
+    }
+    let docs = affected.project_ids.contains("docs")
+    let homebrew = affected.project_ids.contains("homebrew")
+    "packages=${std.text.join(packages, ",")}\ndocs=${docs}\nhomebrew=${homebrew}\ndevtools=${affected.has_watch_group("tooling")}\nrepo=${affected.has_watch_group("repo")}\n"
+}
+
+pub fn VerificationSuite.format_selection(suite: VerificationSuite) -> str needs { repokit.FsProcessEnv } fails { std.sys.IoError } {
+    VerificationSuite.format_affected(suite.affected()?)
+}
+
+pub fn VerificationSuite.print_selection(suite: VerificationSuite) -> u8 needs { repokit.FsProcessEnv, std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(std.bytes.of_str(suite.format_selection()?))?
+    0u8
+}
+
+fn fallback_project_action(suite: VerificationSuite, project: ModelHikeProject, label: str) -> Option<u8> needs { repokit.Tooling } fails { std.sys.IoError } {
+    match project {
+        .HomebrewTap => {
+            std.sys.Stdio.write_out(std.bytes.of_str("${label}: run 'just test-homebrew' to verify the formula\n"))?
+            return .Some(0u8)
+        },
+        .Docs => .Some(suite.monorepo.docs().check()?),
+        _ => .None,
+    }
+}
+
+pub fn VerificationSuite.fast(suite: VerificationSuite, project: ModelHikeProject) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    if fallback_project_action(suite, project, "fast")? is .Some(code) { return code }
+    let .Some((label, args)) = project.fast_test_args() else {
+        std.sys.Stdio.eprintln("fast: unsupported project '${project.id()}'")
+        return repokit.ExitCode.Usage.as_u8()
+    }
+    let workspace = suite.monorepo.workspace
+    let command = workspace.blood(label, project.dir_name()).with_args(args)
+    workspace.run(command)?
+}
+
+pub fn VerificationSuite.test_project(suite: VerificationSuite, project: ModelHikeProject) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    if fallback_project_action(suite, project, "test-project")? is .Some(code) { return code }
+    let workspace = suite.monorepo.workspace
+    workspace.run(workspace.test_member(project.dir_name()))?
+}
+
+pub fn VerificationSuite.medium(suite: VerificationSuite) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let affected = suite.affected()?
+    let workspace = suite.monorepo.workspace
+    let workspace_plan = workspace.plan()
+    let has_package_tests = false
+    for project in suite.monorepo.graph().topological_order() {
+        if project.kind == .BloodPackage && affected.project_ids.contains(project.id) {
+            workspace_plan = workspace_plan.then(
+                workspace.blood("test ${project.dir_name}", project.dir_name).with_args(["test", "."]),
+            )
+            has_package_tests = true
+        }
+    }
+    if has_package_tests {
+        let code = workspace_plan.run()?
+        if code != 0u8 { return code }
+    }
+    if affected.has_watch_group("tooling") || affected.has_watch_group("repo") {
+        let code = suite.monorepo.repository().blood("tooling workspace tests").with_args(["test"]).run()?
+        if code != 0u8 { return code }
+    }
+    if affected.project_ids.contains("docs") {
+        let code = suite.monorepo.docs().check()?
+        if code != 0u8 { return code }
+    }
+    if affected.project_ids.contains("homebrew") {
+        std.sys.Stdio.write_out(std.bytes.of_str("medium: homebrew tap changed; run 'just test-homebrew' to verify formula\n"))?
+    }
+    if affected.is_empty() {
+        std.sys.Stdio.write_out(std.bytes.of_str("medium: no affected targets\n"))?
+    }
+    0u8
+}
+
+pub fn VerificationSuite.gate(suite: VerificationSuite) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let workspace = suite.monorepo.workspace
+    workspace.plan()
+        .then(workspace.check())
+        .then(workspace.lint())
+        .then(workspace.test(true))
+        .run()?
+}
+
+pub fn VerificationSuite.full_gate(suite: VerificationSuite) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let core = suite.gate()?
+    if core != 0u8 { return core }
+    let cli = suite.monorepo.release().build_cli(false)?
+    if cli != 0u8 { return cli }
+    suite.monorepo.docs().full_verify(3u64)?
+}

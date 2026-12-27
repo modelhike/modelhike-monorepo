@@ -1,0 +1,90 @@
+namespace repokit
+
+// Filesystem and hashing primitives shared by repository tooling.
+// Writers compare bytes before writing so unchanged files keep stable mtimes and avoid invalidating caches.
+
+/// Returns `path` with Windows backslash separators normalized to `/`.
+pub fn normalize_path(path: str) -> str {
+    std.text.replace(path, "\\", "/")
+}
+
+/// Returns true when `path` is `directory` or a descendant at a path-component boundary.
+/// Inputs should use the same separator style; this is lexical and does not access the filesystem.
+pub fn path_is_within(path: str, directory: str) -> bool {
+    if directory.is_empty() { return false }
+    if path == directory { return true }
+    let prefix = if directory.ends_with("/") { directory.clone() } else { "${directory}/" }
+    path.starts_with(prefix)
+}
+
+/// Returns true when both byte slices have the same length and identical contents.
+pub fn bytes_equal(a: [u8], b: [u8]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        if a[i] != b[i] { return false }
+    }
+    true
+}
+
+/// Returns the lowercase hexadecimal SHA-256 digest of `bytes`.
+pub fn sha256_bytes_hex(bytes: [u8]) -> str {
+    std.enc.hex_32(std.crypto.sha256(bytes))
+}
+
+/// Atomically writes `bytes` to `path` only when the existing file bytes differ.
+/// Returns true when a write occurred and false when the file was already identical.
+pub fn write_bytes_if_changed(path: str, bytes: [u8]) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(path)? {
+        let current = std.sys.Fs.read(path)?
+        if bytes_equal(current, bytes) { return false }
+    }
+    std.sys.Fs.write_atomic(path, bytes)?
+    true
+}
+
+/// UTF-8 wrapper around `write_bytes_if_changed` that preserves mtimes for identical text.
+pub fn write_text_if_changed(path: str, content: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    write_bytes_if_changed(path, std.bytes.of_str(content))?
+}
+
+/// Copies `from` to `to` only when their bytes differ, returning whether `to` was updated.
+pub fn copy_bytes_if_changed(from: str, to: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = std.sys.Fs.read(from)?
+    write_bytes_if_changed(to, bytes)?
+}
+
+/// Removes a directory tree when it exists and returns whether anything was removed.
+pub fn remove_tree_if_exists(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(path)? {
+        std.sys.Fs.remove_tree(path)?
+        return true
+    }
+    false
+}
+
+/// Removes a file when it exists and returns whether a file was removed.
+pub fn remove_file_if_exists(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(path)? {
+        std.sys.Fs.remove(path)?
+        return true
+    }
+    false
+}
+
+/// Returns the platform temporary directory from `TMPDIR`, defaulting to `/tmp`.
+pub fn temp_dir() -> str needs { std.sys.Env } {
+    std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+}
+
+/// Returns the final path component after normalizing separators.
+pub fn path_basename(path: str) -> str {
+    let normalized = normalize_path(path)
+    let parts = normalized.split("/")
+    if parts.is_empty() { return normalized }
+    parts[parts.len() - 1u64].clone()
+}
+
+/// Resolves `path` against `root` unless it is already absolute.
+pub fn root_relative(root: str, path: str) -> str {
+    if path.starts_with("/") { path.clone() } else { std.path.join(root, path) }
+}

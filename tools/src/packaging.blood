@@ -1,0 +1,226 @@
+namespace devtools
+
+pub struct ReleaseManager {
+    pub monorepo: ModelHikeMonorepo,
+}
+
+pub fn resolve_dist_dir(repository: repokit.Repository, option: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let output = if option.is_empty() {
+        repository.path("ecosystem/release/dist")
+    } else {
+        repokit.root_relative(repository.root, option)
+    }
+    std.sys.Fs.make_dir_all(output)?
+    std.sys.Fs.resolve(output)?
+}
+
+pub fn ReleaseManager.build_playground_wasm(manager: ReleaseManager) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let workspace = manager.monorepo.workspace
+    workspace.run(workspace.blood("build playground WASM", ModelHikeProject.Blueprints.dir_name())
+        .with_args([
+            "build",
+            "modelhike_blueprints.blueprints_playground",
+            "--target",
+            "wasm32-unknown-unknown",
+            "--emit",
+            "cdylib",
+            "-o",
+            "modelhike_playground.wasm",
+        ]))?
+}
+
+pub fn ReleaseManager.build_cli(manager: ReleaseManager, release: bool) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let repository = manager.monorepo.repository().resolve()?
+    let workspace = manager.monorepo.workspace
+    let output = repository.path("bin/modelhike")
+    std.sys.Fs.make_dir_all(repository.path("bin"))?
+    let command = workspace.blood("build CLI", ModelHikeProject.Cli.dir_name())
+        .with_args(["build", "modelhike_cli.main", "-o", output])
+    let command = if release { command.arg("--release") } else { command }
+    workspace.run(command)?
+}
+
+pub fn ReleaseManager.lock_package(manager: ReleaseManager, project: ModelHikeProject) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let .Some(policy) = project.lock_policy() else {
+        std.sys.Stdio.eprintln("lock-package: '${project.id()}' is not a Blood package")
+        return repokit.ExitCode.Usage.as_u8()
+    }
+    let repository = manager.monorepo.repository()
+    let workspace = manager.monorepo.workspace
+    if workspace.overlay_status()? != .Inactive {
+        std.sys.Stdio.eprintln("lock-package: restore the workspace overlay before generating a canonical lock")
+        return 1u8
+    }
+    let manifest_path = repository.path("${project.repo_path()}/package.blood")
+    if !std.sys.Fs.exists(manifest_path)? {
+        std.sys.Stdio.eprintln("lock-package: missing ${manifest_path}")
+        return 1u8
+    }
+    let manifest = std.sys.Fs.read_text(manifest_path)?
+    if policy.validate_manifest(manifest) is .Some(reason) {
+        std.sys.Stdio.eprintln("lock-package: ${manifest_path}: ${reason}")
+        return 1u8
+    }
+    let version = repokit.BloodManifest.from(manifest).version() ?? ""
+    if version.is_empty() {
+        std.sys.Stdio.eprintln("lock-package: could not read the package version from ${manifest_path}")
+        return 1u8
+    }
+    let generated = repokit.BloodPackageLock.at(
+        repository,
+        project.repo_path(),
+        project.dir_name(),
+    ).generate()?
+    if generated.code != 0u8 {
+        if !generated.error.is_empty() { std.sys.Stdio.eprintln("lock-package: ${generated.error}") }
+        return generated.code
+    }
+    if policy.validate_lock(manifest, generated.lock_text) is .Some(reason) {
+        std.sys.Stdio.eprintln("lock-package: generated lock ${reason}; refusing to write it")
+        return 1u8
+    }
+    let lock_path = repository.path("${project.repo_path()}/package.lock")
+    let _ = repokit.write_text_if_changed(lock_path, generated.lock_text)?
+    std.sys.Stdio.write_out(std.bytes.of_str("lock-package: ${project.dir_name()} package.lock generated and validated\n"))?
+    0u8
+}
+
+pub fn ReleaseManager.build_artifact(manager: ReleaseManager, out_option: str) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let repository = manager.monorepo.repository().resolve()?
+    let .Some(version) = manager.monorepo.package_version(.Cli)? else {
+        std.sys.Stdio.eprintln("release-artifact: could not read the CLI package version")
+        return 1u8
+    }
+    let .Some(platform) = repokit.TargetPlatform.detect_host(repository)? else {
+        std.sys.Stdio.eprintln("release-artifact: unsupported build host")
+        return 1u8
+    }
+    let wasm_overlay = manager.monorepo.wasm_dev()
+    if wasm_overlay.active()? {
+        std.sys.Stdio.eprintln("release-artifact: restore the WASM development overlay before packaging")
+        return 1u8
+    }
+    let output = resolve_dist_dir(repository, out_option)?
+    let stage = repository.path(".git/repokit-artifact-${std.sys.Process.pid()}")
+    let _ = repokit.remove_tree_if_exists(stage)?
+    std.sys.Fs.make_dir_all(stage)?
+    errdefer { let _ = try std.sys.Fs.remove_tree(stage); }
+
+    if wasm_overlay.assets_look_stub()? {
+        std.sys.Stdio.write_out(std.bytes.of_str("release-artifact: rebuilding embedded playground WASM\n"))?
+        let wasm_code = manager.build_playground_wasm()?
+        if wasm_code != 0u8 { return wasm_code }
+        let regen_code = manager.monorepo.regenerator().run(.Playground)?
+        if regen_code != 0u8 { return regen_code }
+    }
+
+    let artifact = repokit.ReleaseArtifact {
+        repository: repository.clone(),
+        product: "modelhike",
+        version: version.clone(),
+        platform: platform.clone(),
+        staging_dir: stage.clone(),
+        output_dir: output.clone(),
+        license_source: repository.path("LICENSE"),
+        checksum_file: std.path.join(output, "SHA256SUMS.txt"),
+    }
+    let binary = artifact.binary_path()
+    std.sys.Stdio.write_out(std.bytes.of_str("release-artifact: building CLI ${version} for ${platform.platform}\n"))?
+    let code = manager.monorepo.workspace.plan()
+        .then(manager.monorepo.workspace.blood("refresh workspace lock", "").with_args(["pkg", "lock"]))
+        .then(manager.monorepo.workspace.blood("build release CLI", ModelHikeProject.Cli.dir_name())
+            .with_args(["build", "modelhike_cli.main", "--release", "-o", binary]))
+        .run()?
+    if code != 0u8 { return code }
+
+    let result = artifact.package()?
+    if result.code != 0u8 {
+        if !result.message.is_empty() { std.sys.Stdio.eprintln("release-artifact: ${result.message}") }
+        return result.code
+    }
+    std.sys.Fs.remove_tree(stage)?
+    std.sys.Stdio.write_out(std.bytes.of_str("release-artifact: wrote ${result.archive_path}\n"))?
+    std.sys.Stdio.write_out(std.bytes.of_str("release-artifact: sha256 ${result.sha256}\n"))?
+    0u8
+}
+
+pub fn ReleaseManager.render_winget(manager: ReleaseManager, move options: repokit.WinGetOptions) -> u8 needs { repokit.FsStdio } fails { std.sys.IoError, std.Malformed } {
+    let repository = manager.monorepo.repository()
+    let version = if options.version.is_empty() {
+        manager.monorepo.package_version(.Cli)? ?? ""
+    } else {
+        options.version.clone()
+    }
+    let version = repokit.strip_version_prefix(version)
+    if !repokit.valid_version(version) {
+        std.sys.Stdio.eprintln("render-winget: invalid version '${version}'")
+        return 1u8
+    }
+    let platform = repokit.TargetPlatform.named("windows-x86_64", .Zip, ".exe")
+    let archive = platform.archive_name("modelhike", version)
+    let checksums = if options.checksums.is_empty() {
+        "ecosystem/release/dist/SHA256SUMS.txt"
+    } else {
+        options.checksums
+    }
+    let digest = repokit.ArtifactDigest {
+        repository: repository.clone(),
+        artifact_name: archive.clone(),
+        explicit_sha256: options.sha256,
+        archive_path: options.archive,
+        checksum_file: checksums,
+    }.resolve()?
+    if !digest.error.is_empty() {
+        std.sys.Stdio.eprintln("render-winget: ${digest.error}")
+        return 1u8
+    }
+    let output = if options.out.is_empty() {
+        "ecosystem/windows/winget/manifests/m/ModelHike/CLI/${version}"
+    } else {
+        options.out
+    }
+    let result = repokit.WinGetManifestSet {
+        repository: repository.clone(),
+        template_dir: "ecosystem/windows/winget/templates",
+        output_dir: output,
+        files: ["ModelHike.CLI.yaml", "ModelHike.CLI.installer.yaml", "ModelHike.CLI.locale.en-US.yaml"].to_vec(),
+        version: version.clone(),
+        sha256: digest.sha256,
+    }.render()?
+    if result.code != 0u8 {
+        std.sys.Stdio.eprintln("render-winget: ${result.message}")
+        return result.code
+    }
+    std.sys.Stdio.write_out(std.bytes.of_str("render-winget: wrote ${result.output_dir}\n"))?
+    0u8
+}
+
+pub fn ReleaseManager.test_homebrew(manager: ReleaseManager) -> u8 needs { repokit.Tooling } fails { std.sys.IoError } {
+    let repository = manager.monorepo.repository()
+    if !repokit.command_exists("brew", repository.root) {
+        std.sys.Stdio.eprintln("test-homebrew: brew is not available")
+        return 1u8
+    }
+    let base_tmp = repokit.temp_dir()
+    let tap = repokit.HomebrewTap.at(
+        repository,
+        "modelhike/local-test",
+        "modelhike",
+        std.path.join(base_tmp, "modelhike-homebrew-test-${std.sys.Process.pid()}"),
+    )
+    if tap.formula_is_installed()? {
+        std.sys.Stdio.eprintln("test-homebrew: a modelhike formula is already installed; uninstall it first")
+        return 1u8
+    }
+    errdefer { let _ = tap.cleanup(); }
+    let formula = repository.path(std.path.join(ModelHikeProject.HomebrewTap.repo_path(), "Formula/modelhike.rb"))
+    let code = tap.prepare(formula)?
+    if code != 0u8 { return code }
+    let code = tap.install()?
+    if code != 0u8 { return code }
+    let code = tap.test()?
+    if code != 0u8 { return code }
+    let code = tap.installed_program()?.with_args(["devtester"]).run()?
+    let _ = tap.cleanup()
+    code
+}

@@ -1,0 +1,65 @@
+namespace repokit
+
+// Version and release metadata validation helpers.
+
+/// Removes a leading `v` or `V` from a version string.
+pub fn strip_version_prefix(version: str) -> str {
+    if version.starts_with("v") || version.starts_with("V") {
+        version[1..version.len()].clone()
+    } else {
+        version.clone()
+    }
+}
+
+/// Validates the release version grammar: three numeric components plus optional `.`/`-` suffix characters.
+pub fn valid_version(version: str) -> bool {
+    let i = 0u64
+    for part in 0..3 {
+        let digits = 0u64
+        while i < version.len() && version.byte(i) >= '0' && version.byte(i) <= '9' {
+            i += 1u64
+            digits += 1u64
+        }
+        if digits == 0u64 { return false }
+        if part < 2 {
+            if i >= version.len() || version.byte(i) != '.' { return false }
+            i += 1u64
+        }
+    }
+    if i == version.len() { return true }
+    let first = version.byte(i)
+    if first != '.' && first != '-' { return false }
+    i += 1u64
+    if i == version.len() { return false }
+    while i < version.len() {
+        let b = version.byte(i)
+        let ok = (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '.' || b == '-'
+        if !ok { return false }
+        i += 1u64
+    }
+    true
+}
+
+/// Returns whether `text` is exactly 64 hexadecimal characters.
+pub fn valid_sha256_hex(text: str) -> bool {
+    if text.len() != 64u64 { return false }
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        let ok = (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')
+        if !ok { return false }
+    }
+    true
+}
+
+/// Uppercases ASCII letters while leaving other scalars unchanged.
+pub fn uppercase_ascii(text: str) -> str {
+    let out = ""
+    for c in text.chars() {
+        if c >= 'a' && c <= 'z' {
+            out.push_char(std.text.Char(c - 32))
+        } else {
+            out.push_char(c)
+        }
+    }
+    out
+}
