@@ -71,11 +71,11 @@ test-no-cache:
 gate:
     {{devtools}} gate
 
-# Release-quality gate including docs, browser, and generated-app smokes.
+# Release-quality gate including markdocs, browser, and generated-app smokes.
 gate-full:
     {{devtools}} gate-full
 
-# Focused loop for regex, core, blueprints, cli, docs, or homebrew.
+# Focused loop for regex, core, blueprints, cli, markdocs, docs, website, or homebrew.
 fast target:
     {{devtools}} fast {{target}}
 
@@ -95,19 +95,23 @@ fast-cli:
 fast-regex:
     {{devtools}} fast regex
 
-# Focused documentation-site check.
-fast-docs:
-    {{devtools}} fast docs
+# Focused MarkDocs documentation-site check.
+fast-markdocs:
+    {{devtools}} fast markdocs
+
+# Focused marketing-website check.
+fast-website:
+    {{devtools}} fast website
 
 # Run one project's test/check target.
 test-project target:
     {{devtools}} test-project {{target}}
 
-# Select package/docs targets affected by current Git changes.
+# Select package/markdocs/docs/website targets affected by current Git changes.
 select:
     {{devtools}} select
 
-# Medium gate for currently affected packages and docs content.
+# Medium gate for currently affected packages, MarkDocs content, docs export, and website assets.
 medium:
     {{devtools}} medium
 
@@ -127,21 +131,29 @@ build-cli:
 build-cli-release:
     {{devtools}} build-cli --release
 
-# Install documentation-site dependencies.
-docs-install:
-    {{devtools}} docs install
+# Install MarkDocs documentation-site dependencies.
+markdocs-install:
+    {{devtools}} markdocs install
 
-# Run a docs-site script and forward any extra flags.
-docs script="check" *args:
-    {{devtools}} docs {{script}} {{args}}
+# Run a MarkDocs documentation-site script and forward any extra flags.
+markdocs script="check" *args:
+    {{devtools}} markdocs {{script}} {{args}}
 
-# Build the docs site and run non-browser example/content/lab smokes.
-docs-verify:
-    {{devtools}} docs verify
+# Build the MarkDocs site and run non-browser example/content/lab smokes.
+markdocs-verify:
+    {{devtools}} markdocs verify
 
-# Run docs example smokes including generated React/NestJS app builds.
-docs-smoke-build-apps:
-    {{devtools}} docs smoke --build-apps
+# Build MarkDocs, sync the export into web/website-docs, and validate it.
+markdocs-publish:
+    {{devtools}} markdocs publish
+
+# Run MarkDocs example smokes including generated React/NestJS app builds.
+markdocs-smoke-build-apps:
+    {{devtools}} markdocs smoke --build-apps
+
+# Run a marketing-website script: check (default) or serve [port].
+website script="check" *args:
+    {{devtools}} website {{script}} {{args}}
 
 # Generate and validate a package lock during the release sequence.
 lock-package package:

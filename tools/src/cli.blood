@@ -121,8 +121,17 @@ pub enum DevtoolsCommand {
         @cli.Command(long: "root", value_name: "path", last_wins: true)
         root: str = "..",
     },
-    @cli.Command(help: "Run a documentation script and forward its arguments.")
-    Docs {
+    @cli.Command(help: "Run a MarkDocs documentation script and forward its arguments.")
+    Markdocs {
+        @cli.Command(positional: true, value_name: "script")
+        script: str = "check",
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+        @cli.Command(positional: true, hidden: true, trailing_var_arg: true)
+        extra: Vec<str>,
+    },
+    @cli.Command(help: "Run a marketing-website script and forward its arguments.")
+    Website {
         @cli.Command(positional: true, value_name: "script")
         script: str = "check",
         @cli.Command(long: "root", value_name: "path", last_wins: true)
@@ -243,7 +252,7 @@ priv fn dispatch_workspace_passthrough(args: Vec<str>) -> u8 needs { repokit.Too
     ModelHikeMonorepo.at(root).run_workspace_passthrough(member, blood_args)?
 }
 
-priv fn parse_docs_passthrough(args: Vec<str>) -> Option<(str, str, Vec<str>)> {
+priv fn parse_markdocs_passthrough(args: Vec<str>) -> Option<(str, str, Vec<str>)> {
     let root = ".."
     let script_name = "check"
     let script_index = 1u64
@@ -268,23 +277,35 @@ priv fn parse_docs_passthrough(args: Vec<str>) -> Option<(str, str, Vec<str>)> {
     .Some((root, script_name, extra))
 }
 
-fn run_docs_script(root: str, script_name: str, extra: Vec<str>) -> u8 needs { repokit.Tooling } fails { std.sys.IoError } {
-    let .Some(script) = DocsScript.parse(script_name) else {
-        std.sys.Stdio.eprintln("docs: unknown script '${script_name}'")
+fn run_markdocs_script(root: str, script_name: str, extra: Vec<str>) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let .Some(script) = MarkDocsScript.parse(script_name) else {
+        std.sys.Stdio.eprintln("markdocs: unknown script '${script_name}'")
         return repokit.ExitCode.Usage.as_u8()
     }
-    let site = ModelHikeMonorepo.at(root).docs()
+    let site = ModelHikeMonorepo.at(root).markdocs()
     if script == .Install { return site.install().run()? }
     if script == .Verify { return site.verify()? }
+    if script == .Publish { return site.publish()? }
     site.script(script).with_args(extra).run()?
 }
 
-priv fn dispatch_docs_passthrough(args: Vec<str>) -> u8 needs { repokit.Tooling } fails { std.sys.IoError } {
-    let .Some((root, script_name, extra)) = parse_docs_passthrough(args) else {
-        std.sys.Stdio.eprintln("docs: --root requires a path")
+priv fn dispatch_markdocs_passthrough(args: Vec<str>) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let .Some((root, script_name, extra)) = parse_markdocs_passthrough(args) else {
+        std.sys.Stdio.eprintln("markdocs: --root requires a path")
         return repokit.ExitCode.Usage.as_u8()
     }
-    run_docs_script(root, script_name, extra)?
+    run_markdocs_script(root, script_name, extra)?
+}
+
+fn run_website_script(root: str, script_name: str, extra: Vec<str>) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let .Some(script) = WebsiteScript.parse(script_name) else {
+        std.sys.Stdio.eprintln("website: unknown script '${script_name}'")
+        return repokit.ExitCode.Usage.as_u8()
+    }
+    let site = ModelHikeMonorepo.at(root).website()
+    if script == .Check { return site.check()? }
+    let port = if !extra.is_empty() { extra[0].clone() } else { "4000" }
+    site.serve_command(port).run()?
 }
 
 fn dispatch_command(command: DevtoolsCommand) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
@@ -320,7 +341,8 @@ fn dispatch_command(command: DevtoolsCommand) -> u8 needs { repokit.Tooling } fa
         .Regen { target, root } => ModelHikeMonorepo.at(root).regenerator().run(target)?,
         .BuildPlaygroundWasm { root } => ModelHikeMonorepo.at(root).release().build_playground_wasm()?,
         .BuildCli { release, root } => ModelHikeMonorepo.at(root).release().build_cli(release)?,
-        .Docs { script, root, extra } => run_docs_script(root, script, extra)?,
+        .Markdocs { script, root, extra } => run_markdocs_script(root, script, extra)?,
+        .Website { script, root, extra } => run_website_script(root, script, extra)?,
         .LockPackage { project, root } => {
             let .Some(project) = ModelHikeProject.parse(project) else {
                 std.sys.Stdio.eprintln("lock-package: unknown project")
@@ -352,8 +374,8 @@ pub fn cli_dispatch(args: Vec<str>) -> u8 needs { repokit.Tooling } fails { std.
     if args.len() > 0u64 && args[0] == "workspace" && !subcommand_help_requested(args) {
         return dispatch_workspace_passthrough(args)?
     }
-    if args.len() > 0u64 && args[0] == "docs" && !subcommand_help_requested(args) {
-        return dispatch_docs_passthrough(args)?
+    if args.len() > 0u64 && args[0] == "markdocs" && !subcommand_help_requested(args) {
+        return dispatch_markdocs_passthrough(args)?
     }
     if cli_help_shim(args)? is .Some(code) { return code }
     let command = try { cli.parse<DevtoolsCommand>(args)? } catch {

@@ -18,7 +18,7 @@ Use `just --list` for the supported command surface. The repository documents an
 The root `workspace.blood` declares a tooling workspace with two members:
 
 - `repokit/`: reusable, zero-dependency primitives (filesystem, manifest rewriting, commands/plans, locks, overlays, script projects, release archives, digest/template rendering, Homebrew tap lifecycle, isolated Blood lock generation, Git porcelain parsing, and container/toolchain setup). See [`../repokit/docs/README.md`](../repokit/docs/README.md).
-- `tools/`: ModelHike-specific configuration and orchestration (project enum, workspace members, gates, regeneration, WASM development overlay, docs script choices, canonical lock policy, release build/guard logic, WinGet paths/templates, formula checks, and the local release pipeline).
+- `tools/`: ModelHike-specific configuration and orchestration (project enum, workspace members, gates, regeneration, WASM development overlay, MarkDocs script choices, website validation and preview, canonical lock policy, release build/guard logic, WinGet paths/templates, formula checks, and the local release pipeline).
 
 `tools/package.blood` depends only on `repokit` through a workspace-relative `.Path` dependency. This keeps the bootstrap graph independent of the canonical packages under `src/` while avoiding duplicated tooling code.
 
@@ -26,23 +26,26 @@ The root `workspace.blood` declares a tooling workspace with two members:
 
 | Module | Responsibility |
 |---|---|
-| `tools/src/project.blood` | Six-project `ModelHikeProject` enum, `RegenTarget`, `DocsScript`, and project-specific policy |
+| `tools/src/project.blood` | Eight-project `ModelHikeProject` enum, `RegenTarget`, `MarkDocsScript`, `WebsiteScript`, and project-specific policy |
 | `tools/src/monorepo.blood` | `ModelHikeMonorepo` facade over `repokit.Monorepo` and `repokit.BloodWorkspace` |
 | `tools/src/verification.blood` | `VerificationSuite`, focused test loops, affected selection, and gates |
 | `tools/src/regeneration.blood` | `AssetRegenerator` plans and WASM overlay refresh |
 | `tools/src/wasm_dev.blood` | `WasmDevOverlay` over `repokit.FileOverlay` |
-| `tools/src/docs.blood` | `DocsSite` over the Bun `repokit.ScriptProject` preset |
+| `tools/src/markdocs.blood` | `MarkDocsSite` over the Bun `repokit.ScriptProject` preset, including `publish` export sync |
+| `tools/src/static_site.blood` | `StaticSite` shared static-site validation for generated exports |
+| `tools/src/docs_export.blood` | `DocsExportSite` validation for the generated `web/website-docs` export |
+| `tools/src/website.blood` | `WebsiteSite` static-site validation and local preview over the marketing-site repository |
 | `tools/src/packaging.blood` | `ReleaseManager`, canonical locks, artifacts, WinGet, and Homebrew |
 | `tools/src/pipeline.blood` | `PipelineOptions` and `ModelHikeReleasePipeline` over container/toolchain services |
 | `tools/src/cli.blood` | Typed `std.cli` schema (`DevtoolsCommand`, shared `OverlayArgs`) and passthrough routing |
 | `tools/src/main.blood` | Thin CLI entrypoint |
-| `tools/src/*_tests.blood` | Project, verification, regeneration, overlay, docs, release, and CLI dispatch coverage |
+| `tools/src/*_tests.blood` | Project, verification, regeneration, overlay, markdocs, docs export, website, release, and CLI dispatch coverage |
 
 ### Domain model
 
-- **`ModelHikeProject`** is the single source of truth for all six `.gitmodules` entries: `RegexBuilder` (`src/regex_builder`), `Core` (`src/modelhike`), `Blueprints` (`src/modelhike-blueprints`), `Cli` (`src/modelhike-cli`), `Docs` (`web/website-docs-markdoc`), and `HomebrewTap` (`ecosystem/homebrew`). It maps each variant to id, directory name, repository path, project kind, Blood package name, dependency edges, canonical repository URL, fast test args, generator entry, and canonical lock policy. `RegenTarget.projects()` maps regeneration targets to projects.
-- **`ModelHikeMonorepo`** holds `repo: repokit.Monorepo` (the `ProjectGraph` of all six projects plus `tooling` and `repo` watch groups) and `workspace: repokit.BloodWorkspace` (derived with `blood_workspace("src")` and legacy overlay header compatibility). It exposes `repository()`, `graph()`, `affected()`, and `package_version(project)` helpers plus focused service accessors: `verify()`, `regenerator()`, `wasm_dev()`, `docs()`, `release()`, and `pipeline()`.
-- **Services hold one shared context.** `VerificationSuite`, `AssetRegenerator`, `ReleaseManager`, and `ModelHikeReleasePipeline` each carry a single `ModelHikeMonorepo` instead of copying repository/workspace fields. `WasmDevOverlay` wraps `repokit.FileOverlay`; `DocsSite` wraps `repokit.ScriptProject`.
+- **`ModelHikeProject`** is the single source of truth for all eight `.gitmodules` entries: `RegexBuilder` (`src/regex_builder`), `Core` (`src/modelhike`), `Blueprints` (`src/modelhike-blueprints`), `Cli` (`src/modelhike-cli`), `MarkDocs` (`web/website-docs-markdoc`), `Docs` (`web/website-docs`), `Website` (`web/website`), and `HomebrewTap` (`ecosystem/homebrew`). It maps each variant to id, directory name, repository path, project kind, Blood package name, dependency edges, canonical repository URL, fast test args, generator entry, and canonical lock policy. `RegenTarget.projects()` maps regeneration targets to projects.
+- **`ModelHikeMonorepo`** holds `repo: repokit.Monorepo` (the `ProjectGraph` of all eight projects plus `tooling` and `repo` watch groups) and `workspace: repokit.BloodWorkspace` (derived with `blood_workspace("src")` and legacy overlay header compatibility). It exposes `repository()`, `graph()`, `affected()`, and `package_version(project)` helpers plus focused service accessors: `verify()`, `regenerator()`, `wasm_dev()`, `markdocs()`, `website()`, `release()`, and `pipeline()`.
+- **Services hold one shared context.** `VerificationSuite`, `AssetRegenerator`, `ReleaseManager`, and `ModelHikeReleasePipeline` each carry a single `ModelHikeMonorepo` instead of copying repository/workspace fields. `WasmDevOverlay` wraps `repokit.FileOverlay`; `MarkDocsSite` wraps `repokit.ScriptProject`; `DocsExportSite` and `WebsiteSite` share `StaticSite` validation over the generated docs export and the marketing site.
 - **Generic mechanics stay in `repokit`.** Graphs, overlays, script commands, release artifacts, lock generation, container builds, and toolchain caching are delegated through `repokit` APIs.
 
 ```blood
@@ -58,7 +61,7 @@ Every repository command is available from the root `justfile`; run `just` or `j
 | Command | Purpose |
 |---|---|
 | `just` / `just --list` | List all recipes. |
-| `just projects` | List all six submodules and their dependency relationships. |
+| `just projects` | List all eight submodules and their dependency relationships. |
 | `just workspace *args` | Apply the overlay for one raw Blood command, for example `just workspace check` or `just workspace --in modelhike run modelhike.embedding.main`. |
 | `just overlay <action>` | Run `on`, `off`, `restore`, or `status` for the Blood workspace overlay. |
 | `just overlay-on` | Enable a persistent overlay for a development session. |
@@ -74,24 +77,27 @@ Every repository command is available from the root `justfile`; run `just` or `j
 | `just test` | Workspace tests using Blood's verdict cache. |
 | `just test-no-cache` | Workspace tests with `BLOOD_NO_VERDICT_CACHE=1`. |
 | `just gate` | `check`, `lint`, and `test-no-cache` in sequence. |
-| `just gate-full` | Core gate plus CLI build, docs build, generated-app builds, and browser/playground smokes. |
-| `just fast <target>` | Focused loop for `regex`, `core`, `blueprints`, `cli`, `docs`, or `homebrew`. |
-| `just fast-docs` | Run the docs site's focused check. |
+| `just gate-full` | Core gate plus website check, CLI build, MarkDocs build, generated-app builds, and browser/playground smokes. |
+| `just fast <target>` | Focused loop for `regex`, `core`, `blueprints`, `cli`, `markdocs`, `docs`, `website`, or `homebrew`. |
+| `just fast-markdocs` | Run the MarkDocs site's focused check. |
+| `just fast-website` | Validate the marketing site's required pages, local HTML/CSS/manifest/script references, and sitemap targets. |
 | `just test-project <project>` | Run the complete test/check target for one project. |
 | `just fast-core` | Alias for `just fast core`. |
 | `just fast-blueprints` | Alias for `just fast blueprints`. |
 | `just fast-cli` | Alias for `just fast cli`. |
 | `just fast-regex` | Alias for `just fast regex`. |
-| `just select` | Print affected package/docs targets from Git status. |
-| `just medium` | Run affected package tests and docs checks. |
+| `just select` | Print affected package/markdocs/docs/website targets from Git status. |
+| `just medium` | Run affected package tests, MarkDocs checks, and website checks. |
 | `just regen [target]` | Regenerate embedded artifacts: `dsl`, `blueprints`, `playground`, or `all` (default). |
 | `just build-playground-wasm` | Build the full playground WASM artifact. |
 | `just build-cli` | Build the debug CLI to `bin/modelhike`. |
 | `just build-cli-release` | Build the release CLI to `bin/modelhike`. |
-| `just docs-install` | Install documentation-site dependencies. |
-| `just docs [script] *args` | Run a docs script: `check` (default), `install`, `build`, `dev`, `preview`, `smoke`, `smoke:model`, `smoke:lab`, `smoke:ui`, `smoke:playground`, or `verify`; extra flags pass through directly. |
-| `just docs-verify` | Build the docs and run non-browser content/example/lab smokes. |
-| `just docs-smoke-build-apps` | Run docs example smokes including generated React/NestJS builds. |
+| `just markdocs-install` | Install MarkDocs documentation-site dependencies. |
+| `just markdocs [script] *args` | Run a MarkDocs script: `check` (default), `install`, `build`, `dev`, `preview`, `smoke`, `smoke:model`, `smoke:lab`, `smoke:ui`, `smoke:playground`, `verify`, or `publish`; extra flags pass through directly. |
+| `just markdocs-verify` | Build MarkDocs and run non-browser content/example/lab smokes. |
+| `just markdocs-publish` | Build MarkDocs, sync the export into `web/website-docs`, and validate it. |
+| `just markdocs-smoke-build-apps` | Run MarkDocs example smokes including generated React/NestJS builds. |
+| `just website [script] *args` | Run a marketing-website script: `check` (default) or `serve [port]`. |
 | `just lock-package <package>` | Generate and validate a package lock for `regex_builder`, `modelhike`, `modelhike-blueprints`, or `modelhike-cli`. |
 | `just release-artifact [--out DIR]` | Build the current platform release archive and update `SHA256SUMS.txt`. |
 | `just render-winget [options]` | Render WinGet manifests; supports `--version`, `--checksums`, `--archive`, `--sha256`, and `--out`. |
@@ -111,12 +117,15 @@ The `devtools` CLI is defined by `DevtoolsCommand` in `tools/src/cli.blood` usin
   ```
   `--root` takes precedence over positional `root`, which defaults to `..`.
 - **Workspace passthrough:** `devtools workspace [root] [--root PATH] [--in <project>] <blood args...>`. A positional `root` is recognized only when it is path-like (`.`, `..`, `./...`, `../...`, `/...`); `--root` overrides it. `--in` accepts project IDs, aliases, or directory names (`core`/`modelhike` -> `modelhike`, `modelhike_blueprints` -> `modelhike-blueprints`, etc.). Missing Blood arguments return `64`. `workspace --help` shows `devtools` help, while `workspace check --help` forwards `--help` to `blood check`.
-- **Docs passthrough:** `devtools docs [script] [--root PATH] [extra flags...]`. Scripts include `check` (default), `install`, `build`, `dev`, `preview`, `smoke`, `smoke:model`, `smoke:lab`, `smoke:ui`, `smoke:playground`, and `verify`; both colon and hyphen smoke aliases parse. Extra flags such as `--build-apps` are forwarded without requiring `--`. `docs --help` shows `devtools` help, while `docs smoke --help` forwards to the script.
+- **MarkDocs passthrough:** `devtools markdocs [script] [--root PATH] [extra flags...]`. Scripts include `check` (default), `install`, `build`, `dev`, `preview`, `smoke`, `smoke:model`, `smoke:lab`, `smoke:ui`, `smoke:playground`, `verify`, and `publish`; both colon and hyphen smoke aliases parse. Extra flags such as `--build-apps` are forwarded without requiring `--`. `markdocs --help` shows `devtools` help, while `markdocs smoke --help` forwards to the script.
+- **Website scripts:** `devtools website [script] [--root PATH] [extra...]`. Scripts include `check` (default) and `serve` (alias `preview`); `serve` runs a local static server from `web/website` on port `4000` by default and accepts an optional port as its first extra argument.
 - **Project discovery:** `devtools projects` prints a TSV table with header `id\tkind\tpath\tdeps` in topological order.
 - **Affected selection:** `devtools select` prints:
   ```text
   packages=<comma-separated dir names in dependency order>
+  markdocs=<true|false>
   docs=<true|false>
+  website=<true|false>
   homebrew=<true|false>
   devtools=<true|false>
   repo=<true|false>
@@ -127,16 +136,16 @@ The `devtools` CLI is defined by `DevtoolsCommand` in `tools/src/cli.blood` usin
 
 ### Selection and medium gate
 
-`ModelHikeMonorepo.repo` owns a `repokit.ProjectGraph` of all six submodules plus `tooling` and `repo` watch groups. `VerificationSuite.affected()` combines root and submodule Git status via `Monorepo.affected()`. `select` reports affected packages in dependency order (`regex_builder` -> `modelhike` -> `modelhike-blueprints` -> `modelhike-cli`), plus docs, Homebrew, tooling, and repository-wide targets. `medium` runs member-scoped package tests under one overlay, runs the root tooling workspace tests when tooling or repository files changed, and runs docs checks when docs changed. A Homebrew change prints a `just test-homebrew` reminder; it never installs a formula automatically.
+`ModelHikeMonorepo.repo` owns a `repokit.ProjectGraph` of all eight submodules plus `tooling` and `repo` watch groups. `VerificationSuite.affected()` combines root and submodule Git status via `Monorepo.affected()`. `select` reports affected packages in dependency order (`regex_builder` -> `modelhike` -> `modelhike-blueprints` -> `modelhike-cli`), plus markdocs, docs, website, Homebrew, tooling, and repository-wide targets. `medium` runs member-scoped package tests under one overlay, runs the root tooling workspace tests when tooling or repository files changed, runs MarkDocs checks when `web/website-docs-markdoc` changed, validates the export when `web/website-docs` changed, and runs website checks when the marketing site changed. A Homebrew change prints a `just test-homebrew` reminder; it never installs a formula automatically.
 
 ### Verification tiers
 
 | Tier | Command | Purpose |
 |---|---|---|
-| Fast loops | `just fast-core`, `just fast-blueprints`, `just fast-cli`, `just fast-regex`, `just fast-docs` | Focused package/site checks (`fast` also accepts `docs` and `homebrew`) |
-| Pre-commit loop | `just medium` | Tests packages affected by current Git changes; docs check when docs change |
+| Fast loops | `just fast-core`, `just fast-blueprints`, `just fast-cli`, `just fast-regex`, `just fast-markdocs`, `just fast-website` | Focused package/site checks (`fast` also accepts `markdocs`, `docs`, `website`, and `homebrew`) |
+| Pre-commit loop | `just medium` | Tests packages affected by current Git changes; MarkDocs and website checks when those sites change |
 | Core gate | `just gate` | Workspace `check`, `lint`, and uncached tests in sequence |
-| Release-quality gate | `just gate-full` | Core gate plus CLI build, docs build (`DocsSite.full_verify`), generated React/NestJS builds, and parallel model-guide, lab, Chromium UI, and standalone playground smokes |
+| Release-quality gate | `just gate-full` | Core gate plus website check, CLI build, MarkDocs build (`MarkDocsSite.full_verify`), generated React/NestJS builds, and parallel model-guide, lab, Chromium UI, and standalone playground smokes |
 
 Child steps use inherited stdio for sequential commands. Parallel smokes capture and replay output in declaration order so terminal output is deterministic. `just test-project <project>` runs a project's full test/check target; `just fast <project>` runs its focused inner loop.
 
@@ -160,7 +169,7 @@ Do not commit the development stub. Use `just wasm-dev-status` when in doubt.
 
 ### Documentation and release
 
-`DocsSite` wraps the Bun `repokit.ScriptProject` preset; the CLI forwards script flags such as `devtools docs smoke --build-apps` without requiring a `--` separator. `lock-package` delegates isolated `blood pkg lock` generation to `repokit.BloodPackageLock`, then applies the selected project's canonical-URL and manifest-tag policy before writing. `release-artifact` keeps the ModelHike build and WASM guard in `tools/`, then uses `repokit.ReleaseArtifact` for timestamp normalization, archive creation, and checksum publication. `render-winget` resolves ModelHike's archive/hash inputs and delegates common digest/template work to repokit. The generic temporary-tap lifecycle lives in repokit; the ModelHike action supplies its formula (from `ModelHikeProject.HomebrewTap.repo_path()`) and `devtester` check. `release-pipeline` composes `ContainerRuntime`, `BloodToolchain`, and `LinuxContainerBuilder` to invoke ModelHike's own release command in isolated containers.
+`MarkDocsSite` wraps the Bun `repokit.ScriptProject` preset; the CLI forwards script flags such as `devtools markdocs smoke --build-apps` without requiring a `--` separator. `ModelHikeProject.MarkDocs` tracks `web/website-docs-markdoc`, while `ModelHikeProject.Docs` tracks the generated static export repository at `web/website-docs`. `just markdocs publish` builds MarkDocs, mirrors `out/` into `web/website-docs` via `repokit.sync_tree_if_changed` while preserving `.git`, `.gitignore`, `.assetsignore`, `wrangler.jsonc`, and the export repository's `README.md`, then validates the result with `DocsExportSite`; `fast docs` and `medium` validate the export repository. `DocsExportSite` and `WebsiteSite` share `StaticSite`, which checks required files, local HTML/CSS/manifest/script references, directory index pages, and sitemap targets. `WebsiteSite` builds the `python3 -m http.server` preview command for the static marketing site; the CLI forwards `serve`'s optional port argument. `lock-package` delegates isolated `blood pkg lock` generation to `repokit.BloodPackageLock`, then applies the selected project's canonical-URL and manifest-tag policy before writing. `release-artifact` keeps the ModelHike build and WASM guard in `tools/`, then uses `repokit.ReleaseArtifact` for timestamp normalization, archive creation, and checksum publication. `render-winget` resolves ModelHike's archive/hash inputs and delegates common digest/template work to repokit. The generic temporary-tap lifecycle lives in repokit; the ModelHike action supplies its formula (from `ModelHikeProject.HomebrewTap.repo_path()`) and `devtester` check. `release-pipeline` composes `ContainerRuntime`, `BloodToolchain`, and `LinuxContainerBuilder` to invoke ModelHike's own release command in isolated containers; the container snapshot excludes the marketing website, the generated docs export, and MarkDocs build outputs.
 
 ### Workspace overlay
 
@@ -183,6 +192,6 @@ blood lint
 BLOOD_NO_VERDICT_CACHE=1 blood test
 ```
 
-For repository smoke coverage, use `just --list`, `just projects`, `just select`, the overlay status commands, `just fast-regex`, and `just check`.
+For repository smoke coverage, use `just --list`, `just projects`, `just select`, the overlay status commands, `just fast-regex`, `just website`, and `just check`.
 
 To verify `repokit` standalone (including the copy-without-host-workspace check), follow [`../repokit/docs/extending-and-testing.md`](../repokit/docs/extending-and-testing.md). `repokit/package.blood` remains `deps: []`, and its generic source tree contains no ModelHike-specific policy.

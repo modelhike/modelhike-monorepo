@@ -12,16 +12,24 @@ test "affected selection formats packages and every watch group" {
     let affected = affected_from([
         "src/regex_builder/src/builder.blood",
         "web/website-docs-markdoc/content/index.md",
+        "web/website-docs/index.html",
+        "web/website/index.html",
         "ecosystem/homebrew/Formula/modelhike.rb",
         "tools/src/cli.blood",
         "justfile",
     ])
     assert VerificationSuite.format_affected(affected) ==
-        "packages=regex_builder,modelhike,modelhike-blueprints,modelhike-cli\ndocs=true\nhomebrew=true\ndevtools=true\nrepo=true\n"
+        "packages=regex_builder,modelhike,modelhike-blueprints,modelhike-cli\nmarkdocs=true\ndocs=true\nwebsite=true\nhomebrew=true\ndevtools=true\nrepo=true\n"
 }
 
 test "Homebrew-only affected selection keeps an empty package list" {
     let affected = affected_from(["ecosystem/homebrew/Formula/modelhike.rb"])
     assert VerificationSuite.format_affected(affected) ==
-        "packages=\ndocs=false\nhomebrew=true\ndevtools=false\nrepo=false\n"
+        "packages=\nmarkdocs=false\ndocs=false\nwebsite=false\nhomebrew=true\ndevtools=false\nrepo=false\n"
+}
+
+test "website-only affected selection reports website" {
+    let affected = affected_from(["web/website/index.html"])
+    assert VerificationSuite.format_affected(affected) ==
+        "packages=\nmarkdocs=false\ndocs=false\nwebsite=true\nhomebrew=false\ndevtools=false\nrepo=false\n"
 }

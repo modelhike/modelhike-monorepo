@@ -1,0 +1,40 @@
+namespace devtools
+
+pub struct DocsExportSite {
+    pub site: StaticSite,
+}
+
+pub fn DocsExportSite.at(repository: repokit.Repository) -> DocsExportSite {
+    DocsExportSite {
+        site: StaticSite.at(
+            repository,
+            ModelHikeProject.Docs.repo_path(),
+            "https://docs.modelhike.com/",
+            "docs",
+            docs_export_required_files(),
+        ),
+    }
+}
+
+pub fn DocsExportSite.path(site: DocsExportSite) -> str {
+    site.site.path()
+}
+
+fn docs_export_required_files() -> Vec<str> {
+    [
+        "index.html",
+        "index.md",
+        "404.html",
+        "llms.txt",
+        "llms-full.txt",
+        "robots.txt",
+        "sitemap.xml",
+        "search-index.json",
+        "lab-assets/worker.js",
+        "lab-assets/modelhike_playground.wasm",
+    ].to_vec()
+}
+
+pub fn DocsExportSite.check(site: DocsExportSite) -> u8 needs { repokit.FsStdio } fails { std.sys.IoError, std.Malformed } {
+    site.site.check()?
+}

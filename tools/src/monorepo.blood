@@ -64,8 +64,16 @@ pub fn ModelHikeMonorepo.wasm_dev(monorepo: ModelHikeMonorepo) -> WasmDevOverlay
     WasmDevOverlay.at(monorepo.repository())
 }
 
-pub fn ModelHikeMonorepo.docs(monorepo: ModelHikeMonorepo) -> DocsSite {
-    DocsSite.bun(monorepo.repository())
+pub fn ModelHikeMonorepo.markdocs(monorepo: ModelHikeMonorepo) -> MarkDocsSite {
+    MarkDocsSite.bun(monorepo.repository())
+}
+
+pub fn ModelHikeMonorepo.docs(monorepo: ModelHikeMonorepo) -> DocsExportSite {
+    DocsExportSite.at(monorepo.repository())
+}
+
+pub fn ModelHikeMonorepo.website(monorepo: ModelHikeMonorepo) -> WebsiteSite {
+    WebsiteSite.at(monorepo.repository())
 }
 
 pub fn ModelHikeMonorepo.release(monorepo: ModelHikeMonorepo) -> ReleaseManager {

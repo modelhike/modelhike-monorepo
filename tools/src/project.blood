@@ -6,7 +6,9 @@ pub enum ModelHikeProject {
     Core,
     Blueprints,
     Cli,
+    MarkDocs,
     Docs,
+    Website,
     HomebrewTap,
 }
 
@@ -19,7 +21,7 @@ pub enum RegenTarget {
 }
 
 @derive(Copy, Eq, Show)
-pub enum DocsScript {
+pub enum MarkDocsScript {
     Install,
     Check,
     Build,
@@ -31,6 +33,13 @@ pub enum DocsScript {
     SmokeUi,
     SmokePlayground,
     Verify,
+    Publish,
+}
+
+@derive(Copy, Eq, Show)
+pub enum WebsiteScript {
+    Check,
+    Serve,
 }
 
 pub fn ModelHikeProject.all() -> Vec<ModelHikeProject> {
@@ -39,7 +48,9 @@ pub fn ModelHikeProject.all() -> Vec<ModelHikeProject> {
         ModelHikeProject.Core,
         ModelHikeProject.Blueprints,
         ModelHikeProject.Cli,
+        ModelHikeProject.MarkDocs,
         ModelHikeProject.Docs,
+        ModelHikeProject.Website,
         ModelHikeProject.HomebrewTap,
     ].to_vec()
 }
@@ -59,7 +70,9 @@ pub fn ModelHikeProject.id(project: ModelHikeProject) -> str {
         .Core => "core",
         .Blueprints => "blueprints",
         .Cli => "cli",
+        .MarkDocs => "markdocs",
         .Docs => "docs",
+        .Website => "website",
         .HomebrewTap => "homebrew",
     }
 }
@@ -70,7 +83,9 @@ pub fn ModelHikeProject.dir_name(project: ModelHikeProject) -> str {
         .Core => "modelhike",
         .Blueprints => "modelhike-blueprints",
         .Cli => "modelhike-cli",
-        .Docs => "website-docs-markdoc",
+        .MarkDocs => "website-docs-markdoc",
+        .Docs => "website-docs",
+        .Website => "website",
         .HomebrewTap => "homebrew",
     }
 }
@@ -81,7 +96,9 @@ pub fn ModelHikeProject.repo_path(project: ModelHikeProject) -> str {
         .Core => "src/modelhike",
         .Blueprints => "src/modelhike-blueprints",
         .Cli => "src/modelhike-cli",
-        .Docs => "web/website-docs-markdoc",
+        .MarkDocs => "web/website-docs-markdoc",
+        .Docs => "web/website-docs",
+        .Website => "web/website",
         .HomebrewTap => "ecosystem/homebrew",
     }
 }
@@ -89,8 +106,8 @@ pub fn ModelHikeProject.repo_path(project: ModelHikeProject) -> str {
 pub fn ModelHikeProject.kind(project: ModelHikeProject) -> repokit.ProjectKind {
     match project {
         .RegexBuilder | .Core | .Blueprints | .Cli => .BloodPackage,
-        .Docs => .ScriptSite,
-        .HomebrewTap => .Custom,
+        .MarkDocs => .ScriptSite,
+        .Docs | .Website | .HomebrewTap => .Custom,
     }
 }
 
@@ -100,13 +117,13 @@ pub fn ModelHikeProject.blood_package(project: ModelHikeProject) -> Option<str> 
         .Core => .Some("modelhike"),
         .Blueprints => .Some("modelhike_blueprints"),
         .Cli => .Some("modelhike_cli"),
-        .Docs | .HomebrewTap => .None,
+        .MarkDocs | .Docs | .Website | .HomebrewTap => .None,
     }
 }
 
 pub fn ModelHikeProject.dependencies(project: ModelHikeProject) -> Vec<ModelHikeProject> {
     match project {
-        .RegexBuilder | .Docs | .HomebrewTap => Vec.new<ModelHikeProject>(),
+        .RegexBuilder | .MarkDocs | .Docs | .Website | .HomebrewTap => Vec.new<ModelHikeProject>(),
         .Core => [ModelHikeProject.RegexBuilder].to_vec(),
         .Blueprints => [ModelHikeProject.Core].to_vec(),
         .Cli => [ModelHikeProject.Core, ModelHikeProject.Blueprints].to_vec(),
@@ -119,7 +136,9 @@ pub fn ModelHikeProject.parse(raw: str) -> Option<ModelHikeProject> {
         "core" | "modelhike" => .Some(.Core),
         "blueprints" | "modelhike-blueprints" | "modelhike_blueprints" => .Some(.Blueprints),
         "cli" | "modelhike-cli" | "modelhike_cli" => .Some(.Cli),
-        "docs" | "website-docs-markdoc" => .Some(.Docs),
+        "markdocs" | "mark-docs" | "website-docs-markdoc" => .Some(.MarkDocs),
+        "docs" | "website-docs" => .Some(.Docs),
+        "website" => .Some(.Website),
         "homebrew" | "homebrew-tap" => .Some(.HomebrewTap),
         _ => .None,
     }
@@ -157,8 +176,8 @@ pub fn ModelHikeProject.fast_test_args(project: ModelHikeProject) -> Option<(str
         .Core => .Some(("core loader tests", ["test", "src/modelling/loader_tests.blood"].to_vec())),
         .Blueprints => .Some(("blueprint capability tests", ["test", "-k", "capability manifests", "src/official_finder_tests.blood"].to_vec())),
         .Cli => .Some(("CLI argument parser tests", ["test", "-k", "argument parser", "src/cli/cli_tests.blood"].to_vec())),
-        .Docs => .Some(("docs check", ["check"].to_vec())),
-        .HomebrewTap => .None,
+        .MarkDocs => .Some(("markdocs check", ["check"].to_vec())),
+        .Docs | .Website | .HomebrewTap => .None,
     }
 }
 
@@ -167,7 +186,7 @@ pub fn ModelHikeProject.generator_entry(project: ModelHikeProject) -> Option<(st
         .Core => .Some(("dsl", "modelhike.embedding.main")),
         .Blueprints => .Some(("blueprints", "modelhike_blueprints.embedding.main")),
         .Cli => .Some(("playground", "modelhike_cli.embedding.main")),
-        .RegexBuilder | .Docs | .HomebrewTap => .None,
+        .RegexBuilder | .MarkDocs | .Docs | .Website | .HomebrewTap => .None,
     }
 }
 
@@ -194,7 +213,7 @@ pub fn RegenTarget.projects(target: RegenTarget) -> Vec<ModelHikeProject> {
     }
 }
 
-pub fn DocsScript.parse(raw: str) -> Option<DocsScript> {
+pub fn MarkDocsScript.parse(raw: str) -> Option<MarkDocsScript> {
     match raw {
         "install" => .Some(.Install),
         "check" => .Some(.Check),
@@ -207,11 +226,12 @@ pub fn DocsScript.parse(raw: str) -> Option<DocsScript> {
         "smoke:ui" | "smoke-ui" => .Some(.SmokeUi),
         "smoke:playground" | "smoke-playground" => .Some(.SmokePlayground),
         "verify" => .Some(.Verify),
+        "publish" => .Some(.Publish),
         _ => .None,
     }
 }
 
-pub fn DocsScript.script_name(script: DocsScript) -> str {
+pub fn MarkDocsScript.script_name(script: MarkDocsScript) -> str {
     match script {
         .Install => "install",
         .Check => "check",
@@ -224,5 +244,21 @@ pub fn DocsScript.script_name(script: DocsScript) -> str {
         .SmokeUi => "smoke:ui",
         .SmokePlayground => "smoke:playground",
         .Verify => "verify",
+        .Publish => "publish",
+    }
+}
+
+pub fn WebsiteScript.parse(raw: str) -> Option<WebsiteScript> {
+    match raw {
+        "check" => .Some(.Check),
+        "serve" | "preview" => .Some(.Serve),
+        _ => .None,
+    }
+}
+
+pub fn WebsiteScript.script_name(script: WebsiteScript) -> str {
+    match script {
+        .Check => "check",
+        .Serve => "serve",
     }
 }

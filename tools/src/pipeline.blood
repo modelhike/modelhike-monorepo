@@ -28,7 +28,7 @@ pub fn ModelHikeReleasePipeline.at(monorepo: ModelHikeMonorepo) -> ModelHikeRele
 }
 
 pub fn ModelHikeReleasePipeline.linux_builder(pipeline: ModelHikeReleasePipeline, output: str, temp: str, version: str, verify: bool, cpus: str, memory: str) -> repokit.LinuxContainerBuilder {
-    let docs = ModelHikeProject.Docs.repo_path()
+    let markdocs = ModelHikeProject.MarkDocs.repo_path()
     repokit.LinuxContainerBuilder {
         spec: repokit.LinuxContainerSpec {
             repository: pipeline.monorepo.repository(),
@@ -47,9 +47,11 @@ pub fn ModelHikeReleasePipeline.linux_builder(pipeline: ModelHikeReleasePipeline
                 "./repokit/.blood",
                 "./src/*/bin",
                 "./bin",
-                "./${docs}/node_modules",
-                "./${docs}/out",
-                "./${docs}/.build",
+                "./web/website",
+                "./web/website-docs",
+                "./${markdocs}/node_modules",
+                "./${markdocs}/out",
+                "./${markdocs}/.build",
                 "./ecosystem/release/dist",
                 "./ecosystem/release/.cache",
             ].to_vec(),

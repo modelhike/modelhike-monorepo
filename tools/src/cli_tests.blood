@@ -1,13 +1,15 @@
 namespace devtools
 
-test "projects dispatch prints the six project entries" {
+test "projects dispatch prints the eight project entries" {
     provide { std.sys.MemFs, std.sys.SystemProcess, std.sys.Env.Test, std.sys.Stdio.Capture } {
         let code = cli_dispatch(["projects"].to_vec())?
         assert code == repokit.ExitCode.Success.as_u8()
         let output = std.sys.Stdio.Capture.stdout_text()?
         assert output.contains("id\tkind\tpath\tdeps")
         assert output.contains("regex\tblood\tsrc/regex_builder")
-        assert output.contains("docs\tscript\tweb/website-docs-markdoc")
+        assert output.contains("markdocs\tscript\tweb/website-docs-markdoc")
+        assert output.contains("docs\tcustom\tweb/website-docs")
+        assert output.contains("website\tcustom\tweb/website")
         assert output.contains("homebrew\tcustom\tecosystem/homebrew")
     }
 }
@@ -55,9 +57,9 @@ test "workspace passthrough resolves project aliases and directory names" {
     assert ModelHikeMonorepo.resolve_workspace_member("not-a-project") is .None
 }
 
-test "docs passthrough scripts retain raw forwarded flags" {
-    let command = ModelHikeMonorepo.at("/repo").docs()
-        .script(DocsScript.parse("smoke") ?? .Check)
+test "markdocs passthrough scripts retain raw forwarded flags" {
+    let command = ModelHikeMonorepo.at("/repo").markdocs()
+        .script(MarkDocsScript.parse("smoke") ?? .Check)
         .with_args(["--build-apps"])
         .command()
     assert command.args == ["run", "smoke", "--", "--build-apps"].to_vec()
@@ -73,9 +75,9 @@ test "workspace passthrough requires Blood command arguments" {
 
 test "passthrough help is recognized only immediately after its subcommand" {
     assert subcommand_help_requested(["workspace", "--help"].to_vec())
-    assert subcommand_help_requested(["docs", "-h"].to_vec())
+    assert subcommand_help_requested(["markdocs", "-h"].to_vec())
     assert !subcommand_help_requested(["workspace", "check", "--help"].to_vec())
-    assert !subcommand_help_requested(["docs", "smoke", "--help"].to_vec())
+    assert !subcommand_help_requested(["markdocs", "smoke", "--help"].to_vec())
 }
 
 test "workspace passthrough parser distinguishes roots from Blood commands" {
@@ -104,13 +106,13 @@ test "workspace immediate help uses std cli while nested help passes through" {
     }
 }
 
-test "docs immediate help uses std cli while script help passes through" {
+test "markdocs immediate help uses std cli while script help passes through" {
     provide { std.sys.MemFs, std.sys.SystemProcess, std.sys.Env.Test, std.sys.Stdio.Capture } {
-        assert cli_dispatch(["docs", "--help"].to_vec())? == repokit.ExitCode.Success.as_u8()
-        assert std.sys.Stdio.Capture.stdout_text()?.contains("Usage: devtools docs")
+        assert cli_dispatch(["markdocs", "--help"].to_vec())? == repokit.ExitCode.Success.as_u8()
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("Usage: devtools markdocs")
     }
 
-    let .Some((root, script, args)) = parse_docs_passthrough(["docs", "smoke", "--help"].to_vec()) else { assert false; return }
+    let .Some((root, script, args)) = parse_markdocs_passthrough(["markdocs", "smoke", "--help"].to_vec()) else { assert false; return }
     assert root == ".."
     assert script == "smoke"
     assert args == ["--help"].to_vec()
@@ -154,14 +156,35 @@ test "package version reads member manifests from the repository" {
     }
 }
 
-test "docs passthrough keeps build flags and optional root routing" {
-    let .Some((root, script, args)) = parse_docs_passthrough(["docs", "smoke", "--build-apps"].to_vec()) else { assert false; return }
+test "markdocs passthrough keeps build flags and optional root routing" {
+    let .Some((root, script, args)) = parse_markdocs_passthrough(["markdocs", "smoke", "--build-apps"].to_vec()) else { assert false; return }
     assert root == ".."
     assert script == "smoke"
     assert args == ["--build-apps"].to_vec()
 
-    let .Some((root, script, args)) = parse_docs_passthrough(["docs", "smoke", "--root", "/repo", "--build-apps"].to_vec()) else { assert false; return }
+    let .Some((root, script, args)) = parse_markdocs_passthrough(["markdocs", "smoke", "--root", "/repo", "--build-apps"].to_vec()) else { assert false; return }
     assert root == "/repo"
     assert script == "smoke"
     assert args == ["--build-apps"].to_vec()
+}
+
+test "website unknown scripts return usage exit code 64" {
+    provide { std.sys.MemFs, std.sys.SystemProcess, std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let code = cli_dispatch(["website", "not-a-script"].to_vec())?
+        assert code == repokit.ExitCode.Usage.as_u8()
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("website: unknown script")
+    }
+}
+
+test "website command parses check and serve arguments" {
+    provide { std.sys.MemFs, std.sys.SystemProcess, std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let command = cli.parse<DevtoolsCommand>(["website", "serve", "8080"].to_vec())?
+        match command {
+            .Website { script, extra, .. } => {
+                assert script == "serve"
+                assert extra == ["8080"].to_vec()
+            },
+            _ => assert false,
+        }
+    }
 }

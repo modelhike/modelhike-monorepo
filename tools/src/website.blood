@@ -1,0 +1,45 @@
+namespace devtools
+
+pub struct WebsiteSite {
+    pub site: StaticSite,
+}
+
+pub fn WebsiteSite.at(repository: repokit.Repository) -> WebsiteSite {
+    WebsiteSite {
+        site: StaticSite.at(
+            repository,
+            ModelHikeProject.Website.repo_path(),
+            "https://modelhike.com/",
+            "website",
+            website_required_files(),
+        ),
+    }
+}
+
+pub fn WebsiteSite.path(site: WebsiteSite) -> str {
+    site.site.path()
+}
+
+pub fn WebsiteSite.serve_command(site: WebsiteSite, port: str) -> repokit.Command {
+    repokit.Command.new("serve marketing website", "python3", site.path())
+        .with_args(["-m", "http.server", port.clone()])
+}
+
+fn website_required_files() -> Vec<str> {
+    [
+        "index.html",
+        "language.html",
+        "faq.html",
+        "index.md",
+        "language.md",
+        "faq.md",
+        "llms.txt",
+        "llms-full.txt",
+        "robots.txt",
+        "sitemap.xml",
+    ].to_vec()
+}
+
+pub fn WebsiteSite.check(site: WebsiteSite) -> u8 needs { repokit.FsStdio } fails { std.sys.IoError, std.Malformed } {
+    site.site.check()?
+}

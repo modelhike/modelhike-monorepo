@@ -1,0 +1,96 @@
+namespace devtools
+
+fn write_site_file(site_root: str, relative: str, content: str) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text(std.path.join(site_root, relative), content)?
+}
+
+fn seed_website(root: str) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let site = std.path.join(root, "web/website")
+    std.sys.Fs.make_dir_all(std.path.join(site, "assets/fonts"))?
+    std.sys.Fs.make_dir_all(std.path.join(site, "assets/demo"))?
+    write_site_file(site, "index.html", "<link rel=\"stylesheet\" href=\"assets/styles.css\"><link rel=\"manifest\" href=\"assets/site.webmanifest\"><a href=\"index.html#start\">start</a><a href=\"https://example.invalid\">external</a><a href=\"mailto:team@example.invalid\">mail</a><script src=\"assets/app.js\"></script>")?
+    write_site_file(site, "language.html", "<a href=\"index.html\">home</a><a href=\"llms.txt\">llms</a>")?
+    write_site_file(site, "faq.html", "<a href=\"index.html\">home</a><a href=\"faq.md\">faq</a>")?
+    write_site_file(site, "index.md", "# index\n")?
+    write_site_file(site, "language.md", "# language\n")?
+    write_site_file(site, "faq.md", "# faq\n")?
+    write_site_file(site, "llms.txt", "llms\n")?
+    write_site_file(site, "llms-full.txt", "llms full\n")?
+    write_site_file(site, "robots.txt", "User-agent: *\n")?
+    write_site_file(site, "sitemap.xml", "<urlset><url><loc>https://modelhike.com/</loc></url><url><loc>https://modelhike.com/faq.html</loc></url><url><loc>https://modelhike.com/index.md</loc></url></urlset>")?
+    write_site_file(site, "assets/styles.css", "@font-face { src: url('fonts/Wremena%20Regular.woff'); }\nbody { background: url(\"data:image/svg+xml,%3Csvg/%3E\"); }\n")?
+    write_site_file(site, "assets/site.webmanifest", "{\"icons\":[{\"src\":\"/assets/favicon.svg\"}]}\n")?
+    write_site_file(site, "assets/app.js", "fetch('assets/demo/data.json').then(() => {});\n")?
+    write_site_file(site, "assets/fonts/Wremena Regular.woff", "font\n")?
+    write_site_file(site, "assets/favicon.svg", "<svg/>\n")?
+    write_site_file(site, "assets/demo/data.json", "{}\n")?
+}
+
+test "WebsiteSite check accepts a complete static site" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        seed_website("/repo")?
+        let code = ModelHikeMonorepo.at("/repo").website().check()?
+        assert code == 0u8
+        assert std.sys.Stdio.Capture.stdout_text()? == "website: ok\n"
+    }
+}
+
+test "WebsiteSite check reports missing files and broken references" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        seed_website("/repo")?
+        std.sys.Fs.remove("/repo/web/website/faq.md")?
+        std.sys.Fs.remove("/repo/web/website/assets/styles.css")?
+        let code = ModelHikeMonorepo.at("/repo").website().check()?
+        assert code == 1u8
+        let errors = std.sys.Stdio.Capture.stderr_text()?
+        assert errors.contains("website: missing faq.md")
+        assert errors.contains("website: missing index.html -> assets/styles.css")
+    }
+}
+
+test "WebsiteSite check validates sitemap targets" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        seed_website("/repo")?
+        std.sys.write_text("/repo/web/website/sitemap.xml", "<urlset><url><loc>https://modelhike.com/missing.html</loc></url></urlset>")?
+        assert ModelHikeMonorepo.at("/repo").website().check()? == 1u8
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("website: missing sitemap.xml -> https://modelhike.com/missing.html")
+    }
+}
+
+test "WebsiteSite check validates stylesheet, manifest, and script references" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        seed_website("/repo")?
+        std.sys.Fs.remove("/repo/web/website/assets/fonts/Wremena Regular.woff")?
+        std.sys.Fs.remove("/repo/web/website/assets/favicon.svg")?
+        std.sys.Fs.remove("/repo/web/website/assets/demo/data.json")?
+        assert ModelHikeMonorepo.at("/repo").website().check()? == 1u8
+        let errors = std.sys.Stdio.Capture.stderr_text()?
+        assert errors.contains("website: missing assets/styles.css -> fonts/Wremena%20Regular.woff")
+        assert errors.contains("website: missing assets/site.webmanifest -> /assets/favicon.svg")
+        assert errors.contains("website: missing assets/app.js -> assets/demo/data.json")
+    }
+}
+
+test "WebsiteSite check discovers HTML pages dynamically" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        seed_website("/repo")?
+        std.sys.write_text("/repo/web/website/extra.html", "<a href=\"missing-page.html\">missing</a>")?
+        assert ModelHikeMonorepo.at("/repo").website().check()? == 1u8
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("website: missing extra.html -> missing-page.html")
+    }
+}
+
+test "WebsiteSite serve command targets the website directory" {
+    let command = ModelHikeMonorepo.at("/repo").website().serve_command("4000")
+    assert command.program == "python3"
+    assert command.cwd == "/repo/web/website"
+    assert command.args == ["-m", "http.server", "4000"].to_vec()
+}
+
+test "WebsiteScript parses check and serve aliases" {
+    assert WebsiteScript.parse("check") is .Some(.Check)
+    assert WebsiteScript.parse("serve") is .Some(.Serve)
+    assert WebsiteScript.parse("preview") is .Some(.Serve)
+    assert WebsiteScript.parse("not-a-script") is .None
+    assert WebsiteScript.Serve.script_name() == "serve"
+}

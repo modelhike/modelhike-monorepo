@@ -1,0 +1,64 @@
+namespace devtools
+
+pub struct MarkDocsSite {
+    pub scripts: repokit.ScriptProject,
+}
+
+pub fn MarkDocsSite.bun(repository: repokit.Repository) -> MarkDocsSite {
+    MarkDocsSite { scripts: repokit.ScriptProject.bun(repository, ModelHikeProject.MarkDocs.repo_path()) }
+}
+
+pub fn MarkDocsSite.script(site: MarkDocsSite, script: MarkDocsScript) -> repokit.ScriptCommand {
+    site.scripts.script(script.script_name())
+}
+
+pub fn MarkDocsSite.install(site: MarkDocsSite) -> repokit.Command {
+    site.scripts.install_command()
+}
+
+pub fn MarkDocsSite.out_path(site: MarkDocsSite) -> str {
+    std.path.join(site.scripts.directory_path(), "out")
+}
+
+pub fn MarkDocsSite.export_path(site: MarkDocsSite) -> str {
+    site.scripts.repository.path(ModelHikeProject.Docs.repo_path())
+}
+
+pub fn MarkDocsSite.sync_export(site: MarkDocsSite) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    repokit.sync_tree_if_changed(site.out_path(), site.export_path(), [".git", ".gitignore", ".assetsignore", "wrangler.jsonc", "README.md"].to_vec())?
+}
+
+pub fn MarkDocsSite.publish(site: MarkDocsSite) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let build = site.script(.Build).run()?
+    if build != 0u8 { return build }
+    let changed = site.sync_export()?
+    let check = DocsExportSite.at(site.scripts.repository).check()?
+    if check != 0u8 { return check }
+    std.sys.Stdio.write_out(std.bytes.of_str("markdocs: synced ${changed} changed path(s) into web/website-docs; commit there and update the submodule pointer\n"))?
+    0u8
+}
+
+pub fn MarkDocsSite.check(site: MarkDocsSite) -> u8 needs { repokit.ProcessStdioEnv } fails { std.sys.IoError } {
+    site.script(.Check).run()?
+}
+
+pub fn MarkDocsSite.verify(site: MarkDocsSite) -> u8 needs { repokit.ProcessStdioEnv } fails { std.sys.IoError } {
+    repokit.command_plan()
+        .then(site.script(.Build).command())
+        .then(site.script(.Smoke).command())
+        .then(site.script(.SmokeModel).command())
+        .then(site.script(.SmokeLab).command())
+        .run()?
+}
+
+pub fn MarkDocsSite.full_verify(site: MarkDocsSite, width: u64) -> u8 needs { repokit.ProcessStdioEnv } fails { std.sys.IoError } {
+    let build = site.script(.Build).run()?
+    if build != 0u8 { return build }
+    repokit.command_plan()
+        .then(site.script(.Smoke).with_args(["--build-apps"]).command())
+        .then(site.script(.SmokeModel).command())
+        .then(site.script(.SmokeLab).command())
+        .then(site.script(.SmokeUi).command())
+        .then(site.script(.SmokePlayground).command())
+        .run_parallel(width)?
+}

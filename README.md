@@ -13,6 +13,8 @@ This repository is the integration monorepo for the canonical ModelHike packages
 | [`modelhike/modelhike-blueprints`](https://github.com/modelhike/modelhike-blueprints) | `modelhike_blueprints` | Official embedded blueprint collection and offline WASM playground bridge/UI |
 | [`modelhike/modelhike-cli`](https://github.com/modelhike/modelhike-cli) | `modelhike_cli` | Non-interactive CLI, reusable automation engine, devtester, and localhost WASM playground server |
 | [`modelhike/website-docs-markdoc`](https://github.com/modelhike/website-docs-markdoc) | documentation | Markdoc, SolidJS, and Bun documentation website and browser model lab |
+| [`modelhike/website-docs`](https://github.com/modelhike/website-docs) | documentation export | Generated static documentation export deployed to `docs.modelhike.com` |
+| [`modelhike/website`](https://github.com/modelhike/website) | website | Static, dependency-free website for `modelhike.com` |
 | [`modelhike/homebrew-tap`](https://github.com/modelhike/homebrew-tap) | Homebrew tap | Homebrew formula for macOS and Linux installs |
 | [`modelhike/modelhike-monorepo`](https://github.com/modelhike/modelhike-monorepo) | workspace | Integration workspace and cross-package development environment |
 
@@ -24,6 +26,7 @@ This repository is the integration monorepo for the canonical ModelHike packages
 - A POSIX shell and standard POSIX utilities on macOS 15+ arm64, Linux x86-64-v3, Linux arm64, or Windows with WSL for workspace locking and `just` recipe execution
 - Node.js 20 or newer for tests that execute the JavaScript conformance harness
 - Bun 1.5 or newer for the documentation site
+- Python 3 for the local marketing-site preview (`just website serve`)
 
 Blood 0.0.25 also ships an experimental native Windows x86-64 compiler. See the [Blood release](https://github.com/anomalyco/blood/releases/tag/v0.0.25) and the [Windows setup guide](web/website-docs-markdoc/content/windows.mdoc).
 
@@ -43,14 +46,16 @@ src/
 ├── modelhike-blueprints/
 └── modelhike-cli/
 web/
-└── website-docs-markdoc/
+├── website/             # modelhike/website submodule
+├── website-docs/        # modelhike/website-docs submodule (generated export)
+└── website-docs-markdoc/ # modelhike/website-docs-markdoc submodule
 ecosystem/
 ├── homebrew/            # modelhike/homebrew-tap submodule
 ├── release/             # release archive builder and asset contract
 └── windows/             # WinGet manifest templates
 ```
 
-The directories under `src/` are the canonical package repositories, registered in the published monorepo as Git submodules. The documentation website is also a dedicated repository, registered at `web/website-docs-markdoc`. The Homebrew tap is registered at `ecosystem/homebrew`; the release and Windows installer templates under `ecosystem/` stay in the monorepo. See [`ecosystem/README.md`](ecosystem/README.md).
+The directories under `src/` are the canonical package repositories, registered in the published monorepo as Git submodules. The documentation site, its generated static export, and the marketing website are also dedicated repositories, registered at `web/website-docs-markdoc`, `web/website-docs`, and `web/website`. The Homebrew tap is registered at `ecosystem/homebrew`; the release and Windows installer templates under `ecosystem/` stay in the monorepo. See [`ecosystem/README.md`](ecosystem/README.md).
 
 ## Why the workspace overlay exists
 
@@ -85,7 +90,10 @@ just fast-core       # focused core test loop
 just fast-cli        # focused CLI test loop
 just medium          # tests affected by current Git changes
 just regen all       # regenerate embedded DSL, blueprint, and playground assets
-just docs-verify     # docs build plus non-browser smokes
+just markdocs-verify # MarkDocs build plus non-browser smokes
+just markdocs-publish # build and sync the docs export into web/website-docs
+just website         # validate marketing-site pages, links, and sitemap targets
+just website serve   # preview the marketing site on localhost:4000
 ```
 
 For a raw workspace Blood command, use `just workspace ...`; for example `just workspace --in modelhike run modelhike.embedding.main`.
@@ -148,7 +156,8 @@ Tag commits must contain the updated sibling dependency tags: a downstream packa
 
 ## Documentation
 
-- [ModelHike documentation site](web/website-docs-markdoc/README.md) for the quickstart, guides, and package references. The site uses Markdoc and can be built locally.
+- [ModelHike documentation site](web/website-docs-markdoc/README.md) for the quickstart, guides, and package references. The site uses Markdoc and can be built locally; its generated static export lives in the `web/website-docs` submodule and is refreshed with `just markdocs publish`.
+- [ModelHike marketing website](web/website/README.md) for the static `modelhike.com` site. Run `just website` to validate it or `just website serve` to preview it locally.
 - Core package: [`modelhike` README](https://github.com/modelhike/modelhike/blob/main/README.md)
 - Blueprints: [`modelhike-blueprints` README](https://github.com/modelhike/modelhike-blueprints/blob/main/README.md)
 - CLI: [`modelhike-cli` README](https://github.com/modelhike/modelhike-cli/blob/main/README.md)

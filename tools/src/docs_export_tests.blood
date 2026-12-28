@@ -1,0 +1,81 @@
+namespace devtools
+
+fn write_docs_file(site_root: str, relative: str, content: str) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text(std.path.join(site_root, relative), content)?
+}
+
+fn seed_docs_export(root: str) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let site = std.path.join(root, "web/website-docs")
+    std.sys.Fs.make_dir_all(std.path.join(site, "assets"))?
+    std.sys.Fs.make_dir_all(std.path.join(site, "brand"))?
+    std.sys.Fs.make_dir_all(std.path.join(site, "lab-assets"))?
+    std.sys.Fs.make_dir_all(std.path.join(site, "quickstart"))?
+    write_docs_file(site, "index.html", "<link rel=\"stylesheet\" href=\"/assets/styles.css\"><a href=\"/\">home</a><a href=\"/quickstart/\">quickstart</a><a href=\"/index.md\">md</a><a href=\"https://example.invalid\">external</a><img src=\"/brand/mark.svg\"><script src=\"/assets/app.js\"></script>")?
+    write_docs_file(site, "quickstart/index.html", "<a href=\"/\">home</a>")?
+    write_docs_file(site, "index.md", "# index\n")?
+    write_docs_file(site, "404.html", "not found\n")?
+    write_docs_file(site, "llms.txt", "llms\n")?
+    write_docs_file(site, "llms-full.txt", "llms full\n")?
+    write_docs_file(site, "robots.txt", "User-agent: *\n")?
+    write_docs_file(site, "search-index.json", "[]\n")?
+    write_docs_file(site, "lab-assets/worker.js", "fetch('modelhike_playground.wasm');\n")?
+    write_docs_file(site, "lab-assets/modelhike_playground.wasm", "wasm\n")?
+    write_docs_file(site, "assets/styles.css", "@font-face { src: url('/brand/font.woff2'); }\n")?
+    write_docs_file(site, "assets/app.js", "fetch('/search-index.json');\n")?
+    write_docs_file(site, "brand/mark.svg", "<svg/>\n")?
+    write_docs_file(site, "brand/font.woff2", "font\n")?
+    write_docs_file(site, "sitemap.xml", "<urlset><url><loc>https://docs.modelhike.com/</loc></url><url><loc>https://docs.modelhike.com/quickstart/</loc></url><url><loc>https://docs.modelhike.com/index.md</loc></url></urlset>")?
+}
+
+test "DocsExportSite check accepts a complete static export" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        seed_docs_export("/repo")?
+        let code = ModelHikeMonorepo.at("/repo").docs().check()?
+        assert code == 0u8
+        assert std.sys.Stdio.Capture.stdout_text()? == "docs: ok\n"
+    }
+}
+
+test "DocsExportSite check reports missing files and broken references" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        seed_docs_export("/repo")?
+        std.sys.Fs.remove("/repo/web/website-docs/llms.txt")?
+        std.sys.Fs.remove("/repo/web/website-docs/assets/styles.css")?
+        let code = ModelHikeMonorepo.at("/repo").docs().check()?
+        assert code == 1u8
+        let errors = std.sys.Stdio.Capture.stderr_text()?
+        assert errors.contains("docs: missing llms.txt")
+        assert errors.contains("docs: missing index.html -> /assets/styles.css")
+    }
+}
+
+test "DocsExportSite check validates directory index pages and sitemap routes" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        seed_docs_export("/repo")?
+        std.sys.Fs.remove("/repo/web/website-docs/quickstart/index.html")?
+        let code = ModelHikeMonorepo.at("/repo").docs().check()?
+        assert code == 1u8
+        let errors = std.sys.Stdio.Capture.stderr_text()?
+        assert errors.contains("docs: missing index.html -> /quickstart/")
+        assert errors.contains("docs: missing sitemap.xml -> https://docs.modelhike.com/quickstart/")
+    }
+}
+
+test "fast docs validates the generated export repository" {
+    provide { std.sys.MemFs, std.sys.SystemProcess, std.sys.Env.Test, std.sys.Stdio.Capture } {
+        seed_docs_export("/repo")?
+        let code = ModelHikeMonorepo.at("/repo").verify().fast(.Docs)?
+        assert code == 0u8
+        assert std.sys.Stdio.Capture.stdout_text()? == "docs: ok\n"
+    }
+}
+
+test "DocsExportSite check validates links in nested HTML pages" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        seed_docs_export("/repo")?
+        write_docs_file("/repo/web/website-docs", "quickstart/index.html", "<a href=\"/missing/\">missing</a>")?
+        let code = ModelHikeMonorepo.at("/repo").docs().check()?
+        assert code == 1u8
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("docs: missing quickstart/index.html -> /missing/")
+    }
+}

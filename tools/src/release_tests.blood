@@ -25,6 +25,8 @@ test "container release uses the declared tools workspace command" {
         "./repokit/.blood",
         "./src/*/bin",
         "./bin",
+        "./web/website",
+        "./web/website-docs",
         "./web/website-docs-markdoc/node_modules",
         "./web/website-docs-markdoc/out",
         "./web/website-docs-markdoc/.build",

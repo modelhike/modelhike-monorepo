@@ -1,0 +1,56 @@
+namespace devtools
+
+test "MarkDocsSite wraps the Bun script project and forwards extra flags" {
+    let site = ModelHikeMonorepo.at("/repo").markdocs()
+    let command = site.script(.Smoke).with_args(["--build-apps"]).command()
+    assert command.program == "bun"
+    assert command.cwd == "/repo/web/website-docs-markdoc"
+    assert command.args == ["run", "smoke", "--", "--build-apps"].to_vec()
+}
+
+test "MarkDocsScript parses colon and hyphen smoke aliases" {
+    assert MarkDocsScript.parse("smoke:model") is .Some(.SmokeModel)
+    assert MarkDocsScript.parse("smoke-model") is .Some(.SmokeModel)
+    assert MarkDocsScript.parse("smoke:lab") is .Some(.SmokeLab)
+    assert MarkDocsScript.parse("smoke-lab") is .Some(.SmokeLab)
+    assert MarkDocsScript.parse("smoke:ui") is .Some(.SmokeUi)
+    assert MarkDocsScript.parse("smoke-ui") is .Some(.SmokeUi)
+    assert MarkDocsScript.SmokePlayground.script_name() == "smoke:playground"
+    assert MarkDocsScript.parse("publish") is .Some(.Publish)
+    assert MarkDocsScript.Publish.script_name() == "publish"
+    assert MarkDocsScript.parse("not-a-script") is .None
+}
+
+test "MarkDocsSite uses a frozen Bun install command" {
+    let command = ModelHikeMonorepo.at("/repo").markdocs().install()
+    assert command.program == "bun"
+    assert command.cwd == "/repo/web/website-docs-markdoc"
+    assert command.args == ["install", "--frozen-lockfile"].to_vec()
+}
+
+test "MarkDocsSite sync_export mirrors the build output into the export repository" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/repo/web/website-docs-markdoc/out/quickstart")?
+        std.sys.write_text("/repo/web/website-docs-markdoc/out/index.html", "<html></html>\n")?
+        std.sys.write_text("/repo/web/website-docs-markdoc/out/quickstart/index.html", "<html></html>\n")?
+        std.sys.Fs.make_dir_all("/repo/web/website-docs")?
+        std.sys.write_text("/repo/web/website-docs/.gitignore", ".DS_Store\n")?
+        std.sys.write_text("/repo/web/website-docs/.assetsignore", ".wrangler\n")?
+        std.sys.write_text("/repo/web/website-docs/wrangler.jsonc", "{}\n")?
+        let readme = "# Export notes\n\nA repository webhook calls the Worker's Cloudflare deploy hook on every push.\n"
+        std.sys.write_text("/repo/web/website-docs/README.md", readme)?
+        std.sys.write_text("/repo/web/website-docs/obsolete.html", "old\n")?
+        let site = ModelHikeMonorepo.at("/repo").markdocs()
+        assert site.out_path() == "/repo/web/website-docs-markdoc/out"
+        assert site.export_path() == "/repo/web/website-docs"
+        assert site.sync_export()? == 3u64
+        assert std.sys.Fs.read_text("/repo/web/website-docs/index.html")? == "<html></html>\n"
+        assert std.sys.Fs.read_text("/repo/web/website-docs/quickstart/index.html")? == "<html></html>\n"
+        assert std.sys.Fs.read_text("/repo/web/website-docs/.gitignore")? == ".DS_Store\n"
+        assert std.sys.Fs.read_text("/repo/web/website-docs/.assetsignore")? == ".wrangler\n"
+        assert std.sys.Fs.read_text("/repo/web/website-docs/wrangler.jsonc")? == "{}\n"
+        assert std.sys.Fs.read_text("/repo/web/website-docs/README.md")? == readme
+        assert !std.sys.Fs.exists("/repo/web/website-docs/obsolete.html")?
+        assert site.sync_export()? == 0u64
+    }
+}

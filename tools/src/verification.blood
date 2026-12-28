@@ -30,9 +30,11 @@ pub fn VerificationSuite.format_affected(affected: repokit.AffectedSet) -> str {
             packages.push(project.dir_name())
         }
     }
+    let markdocs = affected.project_ids.contains("markdocs")
     let docs = affected.project_ids.contains("docs")
+    let website = affected.project_ids.contains("website")
     let homebrew = affected.project_ids.contains("homebrew")
-    "packages=${std.text.join(packages, ",")}\ndocs=${docs}\nhomebrew=${homebrew}\ndevtools=${affected.has_watch_group("tooling")}\nrepo=${affected.has_watch_group("repo")}\n"
+    "packages=${std.text.join(packages, ",")}\nmarkdocs=${markdocs}\ndocs=${docs}\nwebsite=${website}\nhomebrew=${homebrew}\ndevtools=${affected.has_watch_group("tooling")}\nrepo=${affected.has_watch_group("repo")}\n"
 }
 
 pub fn VerificationSuite.format_selection(suite: VerificationSuite) -> str needs { repokit.FsProcessEnv } fails { std.sys.IoError } {
@@ -44,13 +46,15 @@ pub fn VerificationSuite.print_selection(suite: VerificationSuite) -> u8 needs {
     0u8
 }
 
-fn fallback_project_action(suite: VerificationSuite, project: ModelHikeProject, label: str) -> Option<u8> needs { repokit.Tooling } fails { std.sys.IoError } {
+fn fallback_project_action(suite: VerificationSuite, project: ModelHikeProject, label: str) -> Option<u8> needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
     match project {
         .HomebrewTap => {
             std.sys.Stdio.write_out(std.bytes.of_str("${label}: run 'just test-homebrew' to verify the formula\n"))?
             return .Some(0u8)
         },
+        .MarkDocs => .Some(suite.monorepo.markdocs().check()?),
         .Docs => .Some(suite.monorepo.docs().check()?),
+        .Website => .Some(suite.monorepo.website().check()?),
         _ => .None,
     }
 }
@@ -93,8 +97,16 @@ pub fn VerificationSuite.medium(suite: VerificationSuite) -> u8 needs { repokit.
         let code = suite.monorepo.repository().blood("tooling workspace tests").with_args(["test"]).run()?
         if code != 0u8 { return code }
     }
+    if affected.project_ids.contains("markdocs") {
+        let code = suite.monorepo.markdocs().check()?
+        if code != 0u8 { return code }
+    }
     if affected.project_ids.contains("docs") {
         let code = suite.monorepo.docs().check()?
+        if code != 0u8 { return code }
+    }
+    if affected.project_ids.contains("website") {
+        let code = suite.monorepo.website().check()?
         if code != 0u8 { return code }
     }
     if affected.project_ids.contains("homebrew") {
@@ -118,7 +130,9 @@ pub fn VerificationSuite.gate(suite: VerificationSuite) -> u8 needs { repokit.To
 pub fn VerificationSuite.full_gate(suite: VerificationSuite) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
     let core = suite.gate()?
     if core != 0u8 { return core }
+    let website = suite.monorepo.website().check()?
+    if website != 0u8 { return website }
     let cli = suite.monorepo.release().build_cli(false)?
     if cli != 0u8 { return cli }
-    suite.monorepo.docs().full_verify(3u64)?
+    suite.monorepo.markdocs().full_verify(3u64)?
 }
