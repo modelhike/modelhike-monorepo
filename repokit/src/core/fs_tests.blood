@@ -23,6 +23,37 @@ test "path_is_within respects path-component boundaries" {
     assert !path_is_within("packages/example", "")
 }
 
+test "sync_tree_if_changed mirrors files, removes stale entries, and preserves keep names" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/from/sub")?
+        std.sys.write_text("/from/a.txt", "a")?
+        std.sys.write_text("/from/sub/b.txt", "b")?
+        std.sys.Fs.make_dir_all("/to/stale")?
+        std.sys.write_text("/to/stale/old.txt", "old")?
+        std.sys.write_text("/to/obsolete.txt", "old")?
+        std.sys.write_text("/to/.gitignore", "keep\n")?
+        let changed = sync_tree_if_changed("/from", "/to", [".git", ".gitignore"].to_vec())?
+        assert changed == 4u64
+        assert std.sys.Fs.read_text("/to/a.txt")? == "a"
+        assert std.sys.Fs.read_text("/to/sub/b.txt")? == "b"
+        assert std.sys.Fs.read_text("/to/.gitignore")? == "keep\n"
+        assert !std.sys.Fs.exists("/to/obsolete.txt")?
+        assert !std.sys.Fs.exists("/to/stale")?
+        assert sync_tree_if_changed("/from", "/to", [".git", ".gitignore"].to_vec())? == 0u64
+    }
+}
+
+test "copy_tree_if_changed copies nested files and skips identical bytes" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/source/nested")?
+        std.sys.write_text("/source/one.txt", "one")?
+        std.sys.write_text("/source/nested/two.txt", "two")?
+        assert copy_tree_if_changed("/source", "/target")? == 2u64
+        assert std.sys.Fs.read_text("/target/nested/two.txt")? == "two"
+        assert copy_tree_if_changed("/source", "/target")? == 0u64
+    }
+}
+
 test "remove_tree_if_exists is safe when missing" {
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/dir")?

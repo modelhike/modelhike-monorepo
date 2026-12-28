@@ -36,6 +36,8 @@ pub fn gate(root: str) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, 
 | `write_bytes_if_changed` | `(path: str, bytes: [u8]) -> bool needs { std.sys.Fs } fails { std.sys.IoError }` | Returns `false` when the file exists with identical bytes; otherwise writes atomically with `std.sys.Fs.write_atomic` and returns `true`. Parent directories must already exist |
 | `write_text_if_changed` | `(path: str, content: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError }` | UTF-8 wrapper over `write_bytes_if_changed` |
 | `copy_bytes_if_changed` | `(from: str, to: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError }` | Reads `from` and writes `to` only when bytes differ |
+| `copy_tree_if_changed` | `(from: str, to: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError }` | Recursively copies files from `from` into `to`, writing only when bytes differ; returns the number of written or updated files |
+| `sync_tree_if_changed` | `(from: str, to: str, keep: Vec<str>) -> u64 needs { std.sys.Fs } fails { std.sys.IoError }` | Mirrors `from` into `to`, preserving root entries named in `keep`, removing stale entries, and writing only changed files; returns the number of written, updated, or removed entries |
 | `remove_tree_if_exists` | `(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError }` | Removes a directory tree when it exists; returns whether anything was removed |
 | `remove_file_if_exists` | `(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError }` | Removes a file when it exists; returns whether it was removed |
 | `temp_dir` | `() -> str needs { std.sys.Env }` | Returns `TMPDIR` when non-empty, otherwise `"/tmp"` |

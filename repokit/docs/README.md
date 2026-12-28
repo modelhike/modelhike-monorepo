@@ -84,7 +84,7 @@ repokit/
 - **Zero dependencies:** `repokit/package.blood` keeps `deps: []`. The package compiles standalone and can be copied into another repository unchanged.
 - **Objects own actions:** `Repository`, `Command`, `CommandPlan`, `BloodWorkspace`, `BloodWorkspacePlan`, `Monorepo`, `ProjectGraph`, `FileOverlay`, `FileLock`, `BloodPackageLock`, `BloodToolchain`, `ReleaseArtifact`, `LinuxContainerBuilder`, `HomebrewTap`, and `ScriptProject` carry their own configuration and expose methods.
 - **Explicit effects:** functions declare `needs` and `fails`. Reusable `pub bundle` declarations in `core/bundles.blood` keep common signatures short.
-- **Byte-preserving writes:** `write_bytes_if_changed`, `write_text_if_changed`, and `copy_bytes_if_changed` skip identical content so generated files keep stable mtimes.
+- **Byte-preserving writes:** `write_bytes_if_changed`, `write_text_if_changed`, `copy_bytes_if_changed`, `copy_tree_if_changed`, and `sync_tree_if_changed` skip identical content so generated files keep stable mtimes.
 - **Disk-based recovery:** locks and overlay state live under `.git/` and are recovered idempotently from disk; correctness does not depend on traps.
 - **Return conventions:** fallible I/O and parsing use `?` with `fails`; multi-step runners return a `u8` child exit code; lookup helpers return `Option`; mutating helpers return `bool` when the caller needs to know whether anything changed.
 
