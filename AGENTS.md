@@ -50,7 +50,7 @@ All repository workflows are exposed by the root `justfile`; `just --list` print
 | Core verification | `just check`, `just lint`, `just test`, `just test-no-cache`, `just gate`, `just gate-full` |
 | Focused loops | `just fast <project>`, `just fast core`, `just fast blueprints`, `just fast cli`, `just fast regex`, `just fast markdocs`, `just fast-markdocs`, `just fast-website`, `just fast-core`, `just fast-blueprints`, `just fast-cli`, `just fast-regex`, `just test-project <project>` |
 | Selection | `just select`, `just medium` |
-| Generation | `just regen dsl`, `just regen blueprints`, `just regen playground`, `just regen all`, `just build-playground-wasm` |
+| Generation | `just regen dsl`, `just regen blueprints`, `just regen playground`, `just regen version`, `just regen all`, `just build-playground-wasm` |
 | Builds | `just build-cli`, `just build-cli-release` |
 | Documentation | `just markdocs-install`, `just markdocs [script]`, `just markdocs-verify`, `just markdocs-publish`, `just markdocs-smoke-build-apps` |
 | Marketing website | `just website [script] *args`, `just website serve [port]`, `just fast-website` |
@@ -71,9 +71,10 @@ Package-local generated assets are contractual:
 
 - `src/modelhike/src/embedding/*` and `src/modelhike/src/fixtures/verify_embedded*.blood` come from `src/modelhike/dsl/*.dsl.md` and `src/modelhike/src/fixtures/verify/` through `blood run modelhike.embedding.main`.
 - `src/modelhike-blueprints/src/embedded/*` and `src/modelhike-blueprints/src/official_finder.blood` come from `src/modelhike-blueprints/resources/blueprints/` through `blood run modelhike_blueprints.embedding.main`.
+- `src/modelhike-cli/src/cli/package_version.blood` comes from `src/modelhike-cli/package.blood` through `blood run modelhike_cli.versioning.main`. CLI build and release commands run this generator automatically.
 - `src/modelhike-cli/src/wasm_playground/*embedded*.blood` comes from the `modelhike-blueprints/src/wasm/web` assets, `modelhike` verification fixtures, and the built full-playground WASM artifact (`modelhike_blueprints.blueprints_playground`) through `blood run modelhike_cli.embedding.main` with `MODELHIKE_PLAYGROUND_WASM` set.
 
-When running those generators inside this workspace, use `just regen dsl`, `just regen blueprints`, `just regen playground`, or `just regen all` so the overlay and sibling dependency resolution are correct. The generators compare output bytes before writing and use input fingerprints to skip unchanged regeneration work.
+When running those generators inside this workspace, use `just regen dsl`, `just regen blueprints`, `just regen playground`, `just regen version`, or `just regen all` so the overlay and sibling dependency resolution are correct. The generators compare output bytes before writing and use input fingerprints to skip unchanged regeneration work.
 
 ## Verification
 

@@ -30,6 +30,8 @@ pub fn ReleaseManager.build_playground_wasm(manager: ReleaseManager) -> u8 needs
 }
 
 pub fn ReleaseManager.build_cli(manager: ReleaseManager, release: bool) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let version_code = manager.monorepo.regenerator().run(.Version)?
+    if version_code != 0u8 { return version_code }
     let repository = manager.monorepo.repository().resolve()?
     let workspace = manager.monorepo.workspace
     let output = repository.path("bin/modelhike")
@@ -87,6 +89,8 @@ pub fn ReleaseManager.lock_package(manager: ReleaseManager, project: ModelHikePr
 
 pub fn ReleaseManager.build_artifact(manager: ReleaseManager, out_option: str) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
     let repository = manager.monorepo.repository().resolve()?
+    let version_code = manager.monorepo.regenerator().run(.Version)?
+    if version_code != 0u8 { return version_code }
     let .Some(version) = manager.monorepo.package_version(.Cli)? else {
         std.sys.Stdio.eprintln("release-artifact: could not read the CLI package version")
         return 1u8

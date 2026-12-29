@@ -115,7 +115,7 @@ select:
 medium:
     {{devtools}} medium
 
-# Regenerate embedded artifacts: dsl, blueprints, playground, or all.
+# Regenerate embedded artifacts: dsl, blueprints, playground, version, or all.
 regen target="all":
     {{devtools}} regen {{target}}
 

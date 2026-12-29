@@ -22,12 +22,20 @@ test "regeneration plans preserve member, arguments, and resolved WASM path" {
         assert playground[0].env.get("MODELHIKE_PLAYGROUND_WASM") ==
             .Some("/repo/src/modelhike-blueprints/modelhike_playground.wasm")
 
+        let version = repokit.BloodWorkspacePlan.planned_commands(regenerator.plan(.Version)?)
+        assert version.len() == 1u64
+        assert version[0].member == ModelHikeProject.Cli.dir_name()
+        assert version[0].args == ["run", "modelhike_cli.versioning.main"].to_vec()
+        assert version[0].env.get("MODELHIKE_PLAYGROUND_WASM") is .None
+
         let all = repokit.BloodWorkspacePlan.planned_commands(regenerator.plan(.All)?)
-        assert all.len() == 3u64
+        assert all.len() == 4u64
         assert all[0].member == ModelHikeProject.Core.dir_name()
         assert all[1].member == ModelHikeProject.Blueprints.dir_name()
         assert all[2].member == ModelHikeProject.Cli.dir_name()
         assert all[2].env.get("MODELHIKE_PLAYGROUND_WASM") ==
             .Some("/repo/src/modelhike-blueprints/modelhike_playground.wasm")
+        assert all[3].member == ModelHikeProject.Cli.dir_name()
+        assert all[3].args == ["run", "modelhike_cli.versioning.main"].to_vec()
     }
 }

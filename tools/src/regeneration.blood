@@ -4,8 +4,12 @@ pub struct AssetRegenerator {
     pub monorepo: ModelHikeMonorepo,
 }
 
-fn generator_command(regenerator: AssetRegenerator, project: ModelHikeProject) -> repokit.BloodCommand needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+fn generator_command(regenerator: AssetRegenerator, target: RegenTarget, project: ModelHikeProject) -> repokit.BloodCommand needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
     let workspace = regenerator.monorepo.workspace
+    if target == .Version {
+        return workspace.blood("regenerate ${project.id()} package version", project.dir_name())
+            .with_args(["run", "modelhike_cli.versioning.main"])
+    }
     let .Some((_, entry)) = project.generator_entry() else { return workspace.blood("no generator", "") }
     let command = workspace.blood("regenerate ${project.id()} assets", project.dir_name())
         .with_args(["run", entry])
@@ -22,7 +26,10 @@ fn generator_command(regenerator: AssetRegenerator, project: ModelHikeProject) -
 pub fn AssetRegenerator.plan(regenerator: AssetRegenerator, target: RegenTarget) -> repokit.BloodWorkspacePlan needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
     let plan = regenerator.monorepo.workspace.plan()
     for project in target.projects() {
-        plan = plan.then(generator_command(regenerator, project)?)
+        plan = plan.then(generator_command(regenerator, target, project)?)
+    }
+    if target == .All {
+        plan = plan.then(generator_command(regenerator, .Version, ModelHikeProject.Cli)?)
     }
     plan
 }

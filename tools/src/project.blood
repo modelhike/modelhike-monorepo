@@ -17,6 +17,7 @@ pub enum RegenTarget {
     Dsl,
     Blueprints,
     Playground,
+    Version,
     All,
 }
 
@@ -209,6 +210,7 @@ pub fn RegenTarget.projects(target: RegenTarget) -> Vec<ModelHikeProject> {
         .Dsl => [ModelHikeProject.Core].to_vec(),
         .Blueprints => [ModelHikeProject.Blueprints].to_vec(),
         .Playground => [ModelHikeProject.Cli].to_vec(),
+        .Version => [ModelHikeProject.Cli].to_vec(),
         .All => [ModelHikeProject.Core, ModelHikeProject.Blueprints, ModelHikeProject.Cli].to_vec(),
     }
 }
