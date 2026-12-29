@@ -34,7 +34,7 @@ Shell syntax is eliminated from the repository except inside `just` recipe lines
 5. Follow "Migration procedure" step by step for the target repository.
 6. Use the "Checklist" at the end as acceptance criteria and record before/after measurements in the migration measurement template.
 
-Do not skip the measurement and probe steps. The architecture was validated experimentally on Blood 0.0.22; the same probes should be re-run in the target repository to confirm the compiler version behaves identically.
+Do not skip the measurement and probe steps. The architecture was validated experimentally against one compiler release; the same probes should be re-run in the target repository to confirm the compiler version in use behaves identically.
 
 ## Why this architecture
 
@@ -74,7 +74,7 @@ The one remaining hard case is "Blood itself is not installed yet". That belongs
 
 ### 4. Cold/warm performance is acceptable
 
-Measured on the development machine with Blood 0.0.22:
+Measured on the development machine:
 
 | Operation | Cold (first compile) | Warm (cached) |
 |---|---:|---:|
@@ -182,7 +182,6 @@ Root `workspace.blood`:
 ```blood
 Workspace {
     members: ["tools", "repokit"]
-    toolchain: "0.0.22"
 }
 ```
 
@@ -281,7 +280,7 @@ Rules:
 
 - When `repokit/` is selected, its `package.blood` stays `deps: []`, every file uses `namespace repokit`, and its source contains no host-specific strings, paths, URLs, project names, or log prefixes.
 - `tools/package.blood` never depends on the project packages it repairs. If `repokit/` exists, depend on it through `.Path { path: "../repokit" }` and include the required capabilities; otherwise keep the small internal helpers in `tools/`.
-- Root `workspace.blood` includes `tools` and, only when selected, `repokit`, plus the Blood toolchain version.
+- Root `workspace.blood` includes `tools` and, only when selected, `repokit`; pin the Blood toolchain version there so the tooling workspace stays reproducible.
 - If `repokit/` exists, document it under `repokit/docs/` with an index and keep `repokit/README.md` as a concise landing page. Keep `tools/README.md` current with the module map, domain model, CLI contract, command catalog, and workflow details. Keep root `AGENTS.md` command catalog aligned with the `justfile`.
 
 ### `repokit/` generic package conventions
@@ -367,7 +366,6 @@ If the optional reusable package is selected, `workspace.blood` may look like th
 ```blood
 Workspace {
     members: ["tools", "repokit"]
-    toolchain: "0.0.22"
 }
 ```
 
@@ -1176,7 +1174,7 @@ When copying this prompt to another repository, keep everything above this secti
 8. **Repository invariants** — link or summarize the repo's AGENTS.md / CONTRIBUTING rules that the migration must not violate.
 9. **Measured baseline** — record cold/warm timings and probe results for the target repo.
 
-## Measured evidence summary (reference measurement, 2026-12-27, Blood 0.0.22)
+## Measured evidence summary (reference measurement, 2026-12-27)
 
 These rows are properties of Blood itself and should hold in any repository (re-measure to confirm).
 
@@ -1192,7 +1190,7 @@ These rows are properties of Blood itself and should hold in any repository (re-
 | `std.os.args()` | returns args after `--`; `blood run script.blood -- one two` → `["one","two"]` |
 | `std.sys.run_batch(cmds, width)` | runs commands in parallel and returns outputs in order |
 | `just 1.58.0` recipe semantics | each line runs in its own shell; use `cd dir && cmd` on one line or `[script]` for a multi-line body |
-| Closures with `fails E` | rejected in Blood 0.0.22 closure types; keep fallible transforms inline or pass data |
+| Closures with `fails E` | rejected in closure types; keep fallible transforms inline or pass data |
 | `??` on `Option<str>` | yields a borrowed view; clone when storing in owned struct fields or moving across calls |
 | Reference implementation | `repokit/` zero-dep package + `tools/` (`devtools`) workspace package: layered generic modules, project enum + monorepo facade + focused services, typed `std.cli` with passthrough, `FileLock`/`FileOverlay` overlays, `BloodWorkspace`, package locks, toolchains, release/distribution, docs in `repokit/docs/`; 68 repokit tests and 107 workspace tests pass, `blood check`/`blood lint` clean |
 

@@ -44,7 +44,7 @@ binary contents produce byte-identical `tar.gz` archives.
 
 Blood needs the target platform's native SDK/sysroot to link an executable, so
 build natively rather than cross-compiling. Building the Windows archive
-requires Blood 0.0.25's experimental native Windows compiler under Git Bash;
+requires Blood's experimental native Windows compiler under Git Bash;
 the packager uses `zip` when available and otherwise falls back to PowerShell
 `Compress-Archive`.
 
@@ -64,8 +64,8 @@ The pipeline:
 1. Installs Apple's `container` CLI with Homebrew when it is missing, starts
    the container service (the first start downloads the default Linux kernel),
    and installs Rosetta when the Linux x86_64 build needs it.
-2. Caches the pinned Blood 0.0.25 toolchains under
-   `ecosystem/release/.cache/blood-0.0.25/` and verifies their SHA-256 digests.
+2. Caches the pinned Blood toolchains under
+   `ecosystem/release/.cache/blood/` and verifies their SHA-256 digests.
 3. Runs the release-artifact builder on the host for macOS arm64.
 4. Runs the release-artifact builder inside `ubuntu:24.04` containers for Linux arm64
    (native) and Linux x86_64 (Rosetta translation). Each container copies the

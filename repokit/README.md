@@ -19,7 +19,7 @@ Detailed guides live in [`docs/`](docs/README.md):
 | [Release and distribution](docs/release-and-distribution.md) | Targets, artifacts, digests, containers, WinGet, Homebrew |
 | [Core primitives](docs/core-primitives.md) | Filesystem, text, versions, checksums, Git porcelain, CLI helpers |
 | [Recipes](docs/recipes.md) | End-to-end patterns for common workflows |
-| [Extending and testing](docs/extending-and-testing.md) | Conventions, test services, lint policy, Blood 0.0.25 notes |
+| [Extending and testing](docs/extending-and-testing.md) | Conventions, test services, lint policy, Blood notes |
 | [API reference](docs/api-reference.md) | Complete public symbol index |
 
 ## Module map
@@ -41,7 +41,6 @@ Declare `repokit` in a host tooling workspace:
 ```blood
 Workspace {
     members: ["tools", "repokit"]
-    toolchain: "0.0.25"
 }
 ```
 

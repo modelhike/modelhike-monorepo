@@ -11,7 +11,7 @@ This repository is the integration monorepo for the canonical package repositori
 
 ## Workspace development
 
-The package manifests intentionally use canonical Git dependency URLs so each package repository works standalone. Blood 0.0.25 does not resolve external Git dependencies that shadow local workspace members, so local workspace commands use the development overlay:
+The package manifests intentionally use canonical Git dependency URLs so each package repository works standalone. Blood does not resolve external Git dependencies that shadow local workspace members, so local workspace commands use the development overlay:
 
 ```sh
 just check

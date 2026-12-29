@@ -20,7 +20,7 @@ This repository is the integration monorepo for the canonical ModelHike packages
 
 ## Prerequisites
 
-- Blood 0.0.25
+- Blood (the package manifest pins the exact toolchain; Blood selects it automatically)
 - Clang 16 or newer
 - `just` 1.58.0 for the repository command catalog
 - A POSIX shell and standard POSIX utilities on macOS 15+ arm64, Linux x86-64-v3, Linux arm64, or Windows with WSL for workspace locking and `just` recipe execution
@@ -28,7 +28,7 @@ This repository is the integration monorepo for the canonical ModelHike packages
 - Bun 1.5 or newer for the documentation site
 - Python 3 for the local marketing-site preview (`just website serve`)
 
-Blood 0.0.25 also ships an experimental native Windows x86-64 compiler. See the [Blood release](https://github.com/anomalyco/blood/releases/tag/v0.0.25) and the [Windows setup guide](web/website-docs-markdoc/content/windows.mdoc).
+Blood's native Windows compiler is experimental. See the [Blood repository](https://github.com/anomalyco/blood) and the [Windows setup guide](web/website-docs-markdoc/content/windows.mdoc).
 
 ## Workspace layout
 
@@ -59,7 +59,7 @@ The directories under `src/` are the canonical package repositories, registered 
 
 ## Why the workspace overlay exists
 
-Package manifests use canonical Git dependency URLs, for example `github:modelhike/modelhike@vX.Y.Z`, so every package works standalone. Blood 0.0.25 intentionally refuses an external Git dependency when it has the same name as a local workspace member. The Blood tooling workspace at the repository root contains two packages: `repokit/` (the reusable zero-dependency helpers) and `tools/` (ModelHike-specific commands, which depends on `repokit` through the root `workspace.blood`). The tooling applies a development overlay for monorepo commands:
+Package manifests use canonical Git dependency URLs, for example `github:modelhike/modelhike@vX.Y.Z`, so every package works standalone. Blood intentionally refuses an external Git dependency when it has the same name as a local workspace member. The Blood tooling workspace at the repository root contains two packages: `repokit/` (the reusable zero-dependency helpers) and `tools/` (ModelHike-specific commands, which depends on `repokit` through the root `workspace.blood`). The tooling applies a development overlay for monorepo commands:
 
 1. It backs up each member manifest.
 2. It rewrites sibling Git dependencies to local `.Path` dependencies.

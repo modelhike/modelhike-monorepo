@@ -16,7 +16,7 @@
 | [Release and distribution](release-and-distribution.md) | `TargetPlatform`, `ReleaseArtifact`, `ArtifactDigest`, `ChecksumFile`, `LinuxContainerBuilder`, `ManifestTemplateSet`, WinGet, and Homebrew |
 | [Core primitives](core-primitives.md) | Filesystem, text, version, checksum, Git porcelain, capability bundles, and CLI helpers |
 | [Recipes](recipes.md) | End-to-end patterns for gates, overlays, affected runs, locks, releases, WinGet, Homebrew, containers, and docs sites |
-| [Extending and testing](extending-and-testing.md) | Module placement, effect conventions, test `provide` patterns, lint policy, standalone verification, and Blood 0.0.25 pitfalls |
+| [Extending and testing](extending-and-testing.md) | Module placement, effect conventions, test `provide` patterns, lint policy, standalone verification, and Blood pitfalls |
 | [API reference](api-reference.md) | Complete symbol index by module with exact signatures |
 
 ## Module map

@@ -88,6 +88,6 @@ schema `1.28.0`. After a release:
 The installer checksum must match the uploaded ZIP exactly, so regenerate the
 manifests whenever the release asset changes.
 
-Blood 0.0.25's native Windows compiler is experimental; see the
+Blood's native Windows compiler is experimental; see the
 [Windows setup guide](../../web/website-docs-markdoc/content/windows.mdoc) for the supported WSL
 build workflow.

@@ -155,7 +155,7 @@ Child steps use inherited stdio for sequential commands. Parallel smokes capture
 
 ### Playground WASM development overlay
 
-`src/modelhike-cli/src/wasm_playground/wasm_assets_embedded.blood` is about 5 MB and dominates CLI compile cost. Blood 0.0.25 has no dev/release feature gating or conditional module inclusion, so `just wasm-dev-on` provides an explicit development overlay built on `repokit.FileOverlay`:
+`src/modelhike-cli/src/wasm_playground/wasm_assets_embedded.blood` is about 5 MB and dominates CLI compile cost. Blood has no dev/release feature gating or conditional module inclusion, so `just wasm-dev-on` provides an explicit development overlay built on `repokit.FileOverlay`:
 
 - state lives under `.git/wasm-dev-overlay` with lock `.git/wasm-dev-overlay.lock`;
 - it backs up the real generated WASM module and generated tests byte-for-byte;

@@ -8,7 +8,7 @@ fn write_fixture_manifest(root: str, project: ModelHikeProject) -> str needs { s
     for dependency in project.dependencies() {
         dependencies.push("        Dep { name: \"${dependency.blood_package() ?? ""}\", source: .Git { url: \"${dependency.canonical_repo_url()}\", tag: \"v0.1.0\" } }\n")
     }
-    let text = "Package {\n    name: \"${package_name}\"\n    version: \"0.1.0\"\n    toolchain: \"0.0.25\"\n    deps: [\n${dependencies}    ]\n}\n"
+    let text = "Package {\n    name: \"${package_name}\"\n    version: \"0.1.0\"\n    toolchain: \"0.1.0\"\n    deps: [\n${dependencies}    ]\n}\n"
     std.sys.write_text(path, text)?
     text
 }

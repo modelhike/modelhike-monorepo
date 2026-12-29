@@ -157,7 +157,7 @@ BLOOD_NO_VERDICT_CACHE=1 blood test
 
 This mirrors how an external consumer copies or pins the package.
 
-## Blood 0.0.25 notes
+## Blood notes
 
 These constraints were encountered while building `repokit`:
 

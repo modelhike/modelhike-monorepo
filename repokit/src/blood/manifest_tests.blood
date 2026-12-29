@@ -3,13 +3,13 @@ namespace repokit
 // Tests for manifest rewriting and version extraction.
 
 test "rewrite_manifest rewrites only matching Git deps and removes toolchain pins" {
-    let input = "Package {\n    name: \"demo\"\n    version: \"0.4.0\"\n    toolchain: \"0.0.25\"\n    entry: \"demo.main\"\n    deps: [\n        Dep { name: \"lib\", source: .Git { url: \"https://example.invalid/lib.git\", tag: \"v0.4.0\" }, caps: [.Env] }\n        Dep { name: \"outside\", source: .Git { url: \"https://example.invalid/outside.git\", tag: \"v1\" } }\n        Dep { name: \"verify\", source: .Blood }\n    ]\n}\n"
+    let input = "Package {\n    name: \"demo\"\n    version: \"0.4.0\"\n    toolchain: \"0.1.0\"\n    entry: \"demo.main\"\n    deps: [\n        Dep { name: \"lib\", source: .Git { url: \"https://example.invalid/lib.git\", tag: \"v0.4.0\" }, caps: [.Env] }\n        Dep { name: \"outside\", source: .Git { url: \"https://example.invalid/outside.git\", tag: \"v1\" } }\n        Dep { name: \"verify\", source: .Blood }\n    ]\n}\n"
     let expected = "Package {\n    name: \"demo\"\n    version: \"0.4.0\"\n    entry: \"demo.main\"\n    deps: [\n        Dep { name: \"lib\", source: .Path { path: \"../lib\" } }\n        Dep { name: \"outside\", source: .Git { url: \"https://example.invalid/outside.git\", tag: \"v1\" } }\n        Dep { name: \"verify\", source: .Blood }\n    ]\n}\n"
     assert rewrite_manifest(input, [("lib", "../lib")].to_vec()) == expected
 }
 
 test "rewrite_manifest preserves an input without trailing newline" {
-    let input = "Package {\n    toolchain: \"0.0.25\""
+    let input = "Package {\n    toolchain: \"0.1.0\""
     assert rewrite_manifest(input, [("lib", "../lib")].to_vec()) == "Package {\n"
 }
 

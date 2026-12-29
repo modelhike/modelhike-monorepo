@@ -512,7 +512,7 @@ Apply these rules to every cleanup:
 
 ---
 
-## 5. Blood 0.0.22 constraints and traps
+## 5. Blood constraints and traps
 
 These were learned the hard way; check them before designing traits.
 

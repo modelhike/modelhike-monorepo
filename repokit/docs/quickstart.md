@@ -4,7 +4,7 @@ This guide adds `repokit` to a host repository and walks through the core workfl
 
 ## Requirements
 
-- Blood `0.0.25` or newer.
+- Blood (the consuming workspace's `toolchain` pin selects the exact version).
 - A host package that will consume `repokit` (for example a `tools` package).
 
 `repokit/package.blood` declares `deps: []` and must stay that way. It has no dependency on any host package.
@@ -18,7 +18,6 @@ Create a root `workspace.blood` with both the host tooling package and `repokit`
 ```blood
 Workspace {
     members: ["tools", "repokit"]
-    toolchain: "0.0.25"
 }
 ```
 
@@ -151,7 +150,7 @@ test "workspace overlay rewrites manifests and restores them" {
         std.sys.Fs.make_dir_all("/repo/.git")?
         std.sys.Fs.make_dir_all("/repo/src/alpha")?
         std.sys.write_text("/repo/src/alpha/package.blood",
-            "Package {\n    name: \"alpha\"\n    version: \"0.1.0\"\n    toolchain: \"0.0.25\"\n    deps: []\n}\n")?
+            "Package {\n    name: \"alpha\"\n    version: \"0.1.0\"\n    toolchain: \"0.1.0\"\n    deps: []\n}\n")?
         let workspace = repokit.BloodWorkspace.at(
             repokit.Repository.at("/repo"),
             "src",

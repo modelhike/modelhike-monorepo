@@ -19,7 +19,7 @@ The website repositories are also dedicated submodules: `web/website-docs-markdo
 
 ## Workspace dependency overlay
 
-Package manifests use `.Git` dependencies on the canonical repositories so each package is consumable standalone. Blood 0.0.25 refuses external dependencies that shadow workspace members, so use the Blood devtools overlay for workspace commands:
+Package manifests use `.Git` dependencies on the canonical repositories so each package is consumable standalone. Blood refuses external dependencies that shadow workspace members, so use the Blood devtools overlay for workspace commands:
 
 ```sh
 just check
@@ -34,6 +34,8 @@ just workspace --in modelhike run modelhike.embedding.main
 `tools/` (the Blood package `devtools`) backs up `src/*/package.blood`, temporarily rewrites sibling `.Git` dependencies to `.Path`, removes member-level `toolchain:` lines, runs the requested command from `src/`, and restores the manifests byte-for-byte on exit. The reusable generic primitives live in `repokit/`; `tools/` depends on it through the root `workspace.blood` tooling workspace. Keep `repokit/package.blood` at `deps: []` and keep the tooling dependency graph independent of the canonical packages under `src/`. Most `just` recipes use a temporary per-command overlay. `just overlay-on` keeps a persistent overlay for a focused editing session and `just overlay-off` restores it. Do not edit package manifests while either form is active. If interrupted, run `just overlay-restore` and inspect the result before continuing.
 
 Repository workflow logic lives in the root tooling workspace: generic, reusable maintenance actions in the zero-dependency package `repokit/`, and ModelHike-specific orchestration in `tools/` (`devtools`); the `justfile` is only a thin, self-documenting command catalog. `ModelHikeProject` is the single source of truth for the eight `.gitmodules` entries, and `ModelHikeMonorepo` composes `repokit.Monorepo` with `repokit.BloodWorkspace`. Use focused lifecycle objects such as `VerificationSuite`, `AssetRegenerator`, `WasmDevOverlay`, `MarkDocsSite`, `WebsiteSite`, `ReleaseManager`, and `ModelHikeReleasePipeline` for repository actions. Keep free functions for pure parsing, validation, and formatting. Use `just --list` before inventing a new command. `just` is pinned/documented at version 1.58.0. Do not add shell or JavaScript build orchestration unless it is ecosystem-bound; put generic mechanics in `repokit/` and project-specific branching, state, filesystem policy, fingerprinting, process composition, and test selection in `tools/`, with tests for both layers.
+
+Do not name a specific Blood version in current-state prose, docs, or examples; the `toolchain:` pins in the manifests are authoritative. Dated historical records such as changelogs are exempt.
 
 ## Command catalog
 
