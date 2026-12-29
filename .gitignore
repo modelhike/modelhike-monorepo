@@ -37,3 +37,4 @@ ecosystem/release/.cache/
 # Rendered WinGet manifests (copied into winget-pkgs when submitting)
 ecosystem/windows/winget/manifests/
 /.wrangler
+/inbox
