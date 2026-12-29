@@ -3,31 +3,33 @@ namespace repokit
 // Tests for manifest rewriting and version extraction.
 
 test "rewrite_manifest rewrites only matching Git deps and removes toolchain pins" {
-    let input = "Package {\n    name: \"demo\"\n    version: \"0.4.0\"\n    toolchain: \"0.1.0\"\n    entry: \"demo.main\"\n    deps: [\n        Dep { name: \"lib\", source: .Git { url: \"https://example.invalid/lib.git\", tag: \"v0.4.0\" }, caps: [.Env] }\n        Dep { name: \"outside\", source: .Git { url: \"https://example.invalid/outside.git\", tag: \"v1\" } }\n        Dep { name: \"verify\", source: .Blood }\n    ]\n}\n"
-    let expected = "Package {\n    name: \"demo\"\n    version: \"0.4.0\"\n    entry: \"demo.main\"\n    deps: [\n        Dep { name: \"lib\", source: .Path { path: \"../lib\" } }\n        Dep { name: \"outside\", source: .Git { url: \"https://example.invalid/outside.git\", tag: \"v1\" } }\n        Dep { name: \"verify\", source: .Blood }\n    ]\n}\n"
+    let input = "Package {\n    name: \"demo\"\n    version: \"${TEST_DUMMY_VERSION}\"\n    toolchain: \"${TEST_DUMMY_VERSION}\"\n    entry: \"demo.main\"\n    deps: [\n        Dep { name: \"lib\", source: .Git { url: \"https://example.invalid/lib.git\", tag: \"v${TEST_DUMMY_VERSION}\" }, caps: [.Env] }\n        Dep { name: \"outside\", source: .Git { url: \"https://example.invalid/outside.git\", tag: \"v1\" } }\n        Dep { name: \"verify\", source: .Blood }\n    ]\n}\n"
+    let expected = "Package {\n    name: \"demo\"\n    version: \"${TEST_DUMMY_VERSION}\"\n    entry: \"demo.main\"\n    deps: [\n        Dep { name: \"lib\", source: .Path { path: \"../lib\" } }\n        Dep { name: \"outside\", source: .Git { url: \"https://example.invalid/outside.git\", tag: \"v1\" } }\n        Dep { name: \"verify\", source: .Blood }\n    ]\n}\n"
     assert rewrite_manifest(input, [("lib", "../lib")].to_vec()) == expected
 }
 
 test "rewrite_manifest preserves an input without trailing newline" {
-    let input = "Package {\n    toolchain: \"0.1.0\""
+    let input = "Package {\n    toolchain: \"${TEST_DUMMY_VERSION}\""
     assert rewrite_manifest(input, [("lib", "../lib")].to_vec()) == "Package {\n"
 }
 
 test "package_version reads the first quoted version field" {
-    assert package_version("Package {\n    version: \"0.4.0\"\n}\n") == .Some("0.4.0")
+    assert package_version("Package {\n    version: \"${TEST_DUMMY_VERSION}\"\n}\n") == .Some(TEST_DUMMY_VERSION)
     assert package_version("Package {\n}\n") == .None
 }
 
 test "BloodManifest wraps version lookup and workspace rewrite" {
-    let manifest = BloodManifest.from("Package {\n    version: \"1.2.3\"\n}\n")
-    assert manifest.version() == .Some("1.2.3")
+    let manifest = BloodManifest.from("Package {\n    version: \"${TEST_DUMMY_VERSION}\"\n}\n")
+    assert manifest.version() == .Some(TEST_DUMMY_VERSION)
     assert manifest.rewrite_for_workspace(Vec.new<(str, str)>()) == manifest.text
 }
 
 test "dependency tags are read per manifest URL" {
-    let manifest = "deps: [\n        Dep { name: \"alpha\", source: .Git { url: \"https://example.invalid/alpha.git\", tag: \"v0.3.0\" } }\n        Dep { name: \"beta\", source: .Git { url: \"https://example.invalid/beta.git\", tag: \"v0.6.0\" } }\n        Dep { name: \"verify\", source: .Blood }\n    ]\n"
-    assert dependency_tag_for_url(manifest, "https://example.invalid/alpha.git") == .Some("v0.3.0")
-    assert dependency_tag_for_url(manifest, "https://example.invalid/beta.git") == .Some("v0.6.0")
+    let alpha_tag = "v${TEST_DUMMY_VERSION}-alpha"
+    let beta_tag = "v${TEST_DUMMY_VERSION}-beta"
+    let manifest = "deps: [\n        Dep { name: \"alpha\", source: .Git { url: \"https://example.invalid/alpha.git\", tag: \"${alpha_tag}\" } }\n        Dep { name: \"beta\", source: .Git { url: \"https://example.invalid/beta.git\", tag: \"${beta_tag}\" } }\n        Dep { name: \"verify\", source: .Blood }\n    ]\n"
+    assert dependency_tag_for_url(manifest, "https://example.invalid/alpha.git") == .Some(alpha_tag)
+    assert dependency_tag_for_url(manifest, "https://example.invalid/beta.git") == .Some(beta_tag)
     assert dependency_tag_for_url(manifest, "https://example.invalid/missing.git") == .None
     assert dependency_tag("Dep { name: \"verify\", source: .Blood }") == .None
 }

@@ -111,10 +111,13 @@ test "project lock policies derive canonical dependencies and tag rules" {
     assert core.required_urls == ["https://github.com/modelhike/regex_builder.git"].to_vec()
     assert core.require_manifest_tags
     assert core.reject_local_paths
-    let manifest = "Dep { name: \"regex_builder\", source: .Git { url: \"https://github.com/modelhike/regex_builder.git\", tag: \"v0.3.0\" } }"
+    let tag = "v${repokit.TEST_DUMMY_VERSION}"
+    let tag_ref = "refs/tags/${tag}"
+    let mismatched_ref = "refs/tags/v${repokit.TEST_DUMMY_VERSION}-mismatch"
+    let manifest = "Dep { name: \"regex_builder\", source: .Git { url: \"https://github.com/modelhike/regex_builder.git\", tag: \"${tag}\" } }"
     assert core.validate_manifest(manifest) is .None
-    assert core.validate_lock(manifest, "url: \"https://github.com/modelhike/regex_builder.git\"\nref: \"refs/tags/v0.3.0\"\n") is .None
-    assert core.validate_lock(manifest, "url: \"https://github.com/modelhike/regex_builder.git\"\nref: \"refs/tags/v0.4.0\"\n") is .Some(_)
+    assert core.validate_lock(manifest, "url: \"https://github.com/modelhike/regex_builder.git\"\nref: \"${tag_ref}\"\n") is .None
+    assert core.validate_lock(manifest, "url: \"https://github.com/modelhike/regex_builder.git\"\nref: \"${mismatched_ref}\"\n") is .Some(_)
     assert core.validate_manifest("source: .Path { path: \"../regex_builder\" }") is .Some(_)
 
     let .Some(regex) = ModelHikeProject.RegexBuilder.lock_policy() else { assert false; return }

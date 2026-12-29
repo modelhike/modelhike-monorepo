@@ -24,13 +24,16 @@ test "Blood lock policy rejects local paths missing URLs and mismatched manifest
         require_manifest_tags: true,
         reject_local_paths: true,
     }
-    let manifest = "Dep { name: \"lib\", source: .Git { url: \"https://example.invalid/lib.git\", tag: \"v1.2.3\" } }"
+    let tag = "v${TEST_DUMMY_VERSION}"
+    let tag_ref = "refs/tags/${tag}"
+    let mismatched_ref = "refs/tags/v${TEST_DUMMY_VERSION}-mismatch"
+    let manifest = "Dep { name: \"lib\", source: .Git { url: \"https://example.invalid/lib.git\", tag: \"${tag}\" } }"
     assert policy.validate_lock(manifest, "file:../lib") is .Some(_)
-    assert policy.validate_lock(manifest, "url: \"https://example.invalid/lib.git\"\nref: \"refs/tags/v1.2.2\"") is .Some(_)
-    assert policy.validate_lock(manifest, "url: \"https://example.invalid/lib.git\"\nref: \"refs/tags/v1.2.3\"") is .None
-    assert policy.validate_lock(manifest, "ref: \"refs/tags/v1.2.3\"") is .Some(_)
-    assert policy.validate_lock(manifest, "https://example.invalid/lib.git\nref: \"refs/tags/v1.2.3\"") is .Some(_)
-    assert policy.validate_lock("Dep { name: \"lib\", source: .Git { url: \"https://example.invalid/lib.git\" } }", "url: \"https://example.invalid/lib.git\"\nref: \"refs/tags/v1.2.3\"") is .Some(_)
+    assert policy.validate_lock(manifest, "url: \"https://example.invalid/lib.git\"\nref: \"${mismatched_ref}\"") is .Some(_)
+    assert policy.validate_lock(manifest, "url: \"https://example.invalid/lib.git\"\nref: \"${tag_ref}\"") is .None
+    assert policy.validate_lock(manifest, "ref: \"${tag_ref}\"") is .Some(_)
+    assert policy.validate_lock(manifest, "https://example.invalid/lib.git\nref: \"${tag_ref}\"") is .Some(_)
+    assert policy.validate_lock("Dep { name: \"lib\", source: .Git { url: \"https://example.invalid/lib.git\" } }", "url: \"https://example.invalid/lib.git\"\nref: \"${tag_ref}\"") is .Some(_)
 }
 
 test "Blood lock policy accepts independently versioned sibling dependencies" {
@@ -39,8 +42,10 @@ test "Blood lock policy accepts independently versioned sibling dependencies" {
         require_manifest_tags: true,
         reject_local_paths: true,
     }
-    let manifest = "Package {\n    name: \"beta\"\n    version: \"0.6.0\"\n    deps: [\n        Dep { name: \"alpha\", source: .Git { url: \"https://example.invalid/alpha.git\", tag: \"v0.3.0\" } }\n        Dep { name: \"beta\", source: .Git { url: \"https://example.invalid/beta.git\", tag: \"v0.6.0\" } }\n    ]\n}\n"
-    let lock = "url: \"https://example.invalid/alpha.git\"\nref: \"refs/tags/v0.3.0\"\nurl: \"https://example.invalid/beta.git\"\nref: \"refs/tags/v0.6.0\"\n"
+    let alpha_tag = "v${TEST_DUMMY_VERSION}-alpha"
+    let beta_tag = "v${TEST_DUMMY_VERSION}-beta"
+    let manifest = "Package {\n    name: \"beta\"\n    version: \"${TEST_DUMMY_VERSION}\"\n    deps: [\n        Dep { name: \"alpha\", source: .Git { url: \"https://example.invalid/alpha.git\", tag: \"${alpha_tag}\" } }\n        Dep { name: \"beta\", source: .Git { url: \"https://example.invalid/beta.git\", tag: \"${beta_tag}\" } }\n    ]\n}\n"
+    let lock = "url: \"https://example.invalid/alpha.git\"\nref: \"refs/tags/${alpha_tag}\"\nurl: \"https://example.invalid/beta.git\"\nref: \"refs/tags/${beta_tag}\"\n"
     assert policy.validate_lock(manifest, lock) is .None
 }
 
@@ -51,5 +56,5 @@ test "Blood lock policy supports relaxed repositories" {
         reject_local_paths: false,
     }
     assert policy.validate_manifest("Dep { source: .Path { path: \"../lib\" } }") is .None
-    assert policy.validate_lock("", "file:../lib\nref: \"refs/tags/v0.1.0\"") is .None
+    assert policy.validate_lock("", "file:../lib\nref: \"refs/tags/v${TEST_DUMMY_VERSION}\"") is .None
 }

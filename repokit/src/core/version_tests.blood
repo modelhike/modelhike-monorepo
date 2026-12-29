@@ -3,13 +3,13 @@ namespace repokit
 // Tests for version and hash validation.
 
 test "version and hash validation matches release metadata rules" {
-    assert valid_version("0.4.0")
-    assert valid_version("1.2.3-beta.1")
-    assert valid_version("1.2.3.4")
+    assert valid_version(TEST_DUMMY_VERSION)
+    assert valid_version("${TEST_DUMMY_VERSION}-beta.1")
+    assert valid_version("${TEST_DUMMY_VERSION}.4")
     assert !valid_version("1.2")
-    assert !valid_version("v1.2.3")
+    assert !valid_version("v${TEST_DUMMY_VERSION}")
     assert !valid_version("1.2.x")
-    assert strip_version_prefix("v1.2.3") == "1.2.3"
+    assert strip_version_prefix("v${TEST_DUMMY_VERSION}") == TEST_DUMMY_VERSION
     assert valid_sha256_hex("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
     assert !valid_sha256_hex("abc")
     assert uppercase_ascii("abcdefABCDEF0123") == "ABCDEFABCDEF0123"

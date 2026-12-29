@@ -4,11 +4,11 @@ namespace repokit
 
 test "WinGet options parse release sources and default root" {
     let options = WinGetOptions.parse([
-        "--version", "1.2.3",
+        "--version", TEST_DUMMY_VERSION,
         "--checksums", "dist/SHA256SUMS.txt",
         "--out", "dist/manifests",
     ].to_vec(), 0u64, ".")
-    assert options.version == "1.2.3"
+    assert options.version == TEST_DUMMY_VERSION
     assert options.checksums == "dist/SHA256SUMS.txt"
     assert options.out == "dist/manifests"
     assert options.root == "."
@@ -32,7 +32,7 @@ test "WinGet renderer leaves unrelated template tokens intact" {
             template_dir: "templates",
             output_dir: "out",
             files: ["manifest.yaml"].to_vec(),
-            version: "1.2.3",
+            version: TEST_DUMMY_VERSION,
             sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
         }.render()?
         assert result.code == 0u8

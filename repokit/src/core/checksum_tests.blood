@@ -8,7 +8,8 @@ test "merge_checksum_text replaces one archive and sorts by filename" {
 }
 
 test "checksum_entry accepts standard and binary markers" {
-    let hash = checksum_entry("aaaa  other.zip\nbbbb  *example-0.4.0-windows-x86_64.zip\n", "example-0.4.0-windows-x86_64.zip") ?? ""
+    let archive_name = "example-${TEST_DUMMY_VERSION}-windows-x86_64.zip"
+    let hash = checksum_entry("aaaa  other.zip\nbbbb  *${archive_name}\n", archive_name) ?? ""
     assert hash == "bbbb"
     assert checksum_entry("aaaa  other.zip\n", "missing.zip") is .None
 }

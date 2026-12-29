@@ -44,7 +44,7 @@ Package {
 For a standalone consumer outside a shared workspace, pin `repokit` as a Git dependency instead:
 
 ```blood
-Dep { name: "repokit", source: .Git { url: "https://github.com/<org>/repokit.git", tag: "v0.1.0" }, caps: [.Env, .Fs, .Process] }
+Dep { name: "repokit", source: .Git { url: "https://github.com/<org>/repokit.git", tag: "v<repokit-version>" }, caps: [.Env, .Fs, .Process] }
 ```
 
 ## First repository command
@@ -150,7 +150,7 @@ test "workspace overlay rewrites manifests and restores them" {
         std.sys.Fs.make_dir_all("/repo/.git")?
         std.sys.Fs.make_dir_all("/repo/src/alpha")?
         std.sys.write_text("/repo/src/alpha/package.blood",
-            "Package {\n    name: \"alpha\"\n    version: \"0.1.0\"\n    toolchain: \"0.1.0\"\n    deps: []\n}\n")?
+            "Package {\n    name: \"alpha\"\n    version: \"${repokit.TEST_DUMMY_VERSION}\"\n    toolchain: \"${repokit.TEST_DUMMY_VERSION}\"\n    deps: []\n}\n")?
         let workspace = repokit.BloodWorkspace.at(
             repokit.Repository.at("/repo"),
             "src",
@@ -165,6 +165,7 @@ test "workspace overlay rewrites manifests and restores them" {
 }
 ```
 
+- `repokit.TEST_DUMMY_VERSION` is the shared dummy version for fixture manifests, tags, and archive names; it is not a real Blood or package release.
 - `provide { std.sys.MemFs }` isolates filesystem writes in memory.
 - `provide { std.sys.SystemProcess, std.sys.SystemEnv }` runs real subprocesses (useful for `/bin/sh` exit-code tests).
 - `provide { std.sys.Stdio.Capture }` captures stdout/stderr for CLI assertions.

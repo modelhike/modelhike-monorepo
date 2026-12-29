@@ -4,10 +4,10 @@ namespace repokit
 
 test "text templates substitute named values" {
     let rendered = TextTemplate.from("version=@VERSION@ sha=@SHA256@\n")
-        .with_value("VERSION", "0.4.0")
+        .with_value("VERSION", TEST_DUMMY_VERSION)
         .with_value("SHA256", "HASH")
         .render()
-    assert rendered == "version=0.4.0 sha=HASH\n"
+    assert rendered == "version=${TEST_DUMMY_VERSION} sha=HASH\n"
 }
 
 test "push_unique preserves first occurrence order" {

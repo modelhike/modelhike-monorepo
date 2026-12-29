@@ -13,12 +13,12 @@ test "manifest template set renders named values and writes changed outputs" {
             .from_directory("templates")
             .to_directory("out")
             .with_files(["manifest.yaml"])
-            .with_value("VERSION", "1.2.3")
+            .with_value("VERSION", TEST_DUMMY_VERSION)
             .with_value("SHA256", "abcdef")
             .render()?
         assert result.code == 0u8
         assert std.sys.Fs.read_text(std.path.join(result.output_dir, "manifest.yaml"))? ==
-            "version: 1.2.3\nsha: abcdef\n"
+            "version: ${TEST_DUMMY_VERSION}\nsha: abcdef\n"
     }
 }
 
@@ -33,7 +33,7 @@ test "manifest templates leave unrelated tokens intact" {
             .from_directory("templates")
             .to_directory("out")
             .with_files(["manifest.yaml"])
-            .with_value("VERSION", "1.2.3")
+            .with_value("VERSION", TEST_DUMMY_VERSION)
             .render()?
         assert result.code == 0u8
         assert (std.sys.Fs.read_text(std.path.join(result.output_dir, "manifest.yaml"))?).contains("@UNHANDLED@")

@@ -150,8 +150,8 @@ test "overlay subcommands share typed argument parsing" {
 test "package version reads member manifests from the repository" {
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/repo/src/modelhike-cli")?
-        std.sys.write_text("/repo/src/modelhike-cli/package.blood", "Package {\n    name: \"modelhike_cli\"\n    version: \"1.2.3\"\n}\n")?
-        assert ModelHikeMonorepo.at("/repo").package_version(.Cli)? == .Some("1.2.3")
+        std.sys.write_text("/repo/src/modelhike-cli/package.blood", "Package {\n    name: \"modelhike_cli\"\n    version: \"${repokit.TEST_DUMMY_VERSION}\"\n}\n")?
+        assert ModelHikeMonorepo.at("/repo").package_version(.Cli)? == .Some(repokit.TEST_DUMMY_VERSION)
         assert ModelHikeMonorepo.at("/repo").package_version(.Core)? is .None
     }
 }

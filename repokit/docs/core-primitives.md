@@ -98,7 +98,6 @@ Because substitutions run in declaration order, avoid overlapping placeholders w
 | Input | Valid |
 |---|---|
 | `1.2.3` | yes |
-| `1.4.0` | yes |
 | `1.2.3-beta.1` | yes |
 | `1.2.3.4` | yes |
 | `v1.2.3` | no (strip prefix first) |

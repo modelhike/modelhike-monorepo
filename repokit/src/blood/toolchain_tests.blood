@@ -8,7 +8,7 @@ test "Blood toolchain cache hit resolves the executable file path" {
         let toolchain = BloodToolchain {
             repository: Repository.at("/repo"),
             cache_root: "/cache",
-            version: "1.2.3",
+            version: TEST_DUMMY_VERSION,
         }
         let executable = toolchain.cached_executable(BloodToolchainTarget {
             platform: "example-platform",

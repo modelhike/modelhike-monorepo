@@ -6,7 +6,7 @@ test "release artifact derives portable filenames and paths" {
     let artifact = ReleaseArtifact {
         repository: Repository.at("/repo"),
         product: "tool",
-        version: "1.2.3",
+        version: TEST_DUMMY_VERSION,
         platform: TargetPlatform { platform: "linux-x86_64", format: .TarGz, executable_suffix: "" },
         staging_dir: "/repo/.git/stage",
         output_dir: "/repo/dist",
@@ -15,7 +15,7 @@ test "release artifact derives portable filenames and paths" {
     }
     assert artifact.binary_path() == "/repo/.git/stage/tool"
     assert artifact.license_path() == "/repo/.git/stage/LICENSE"
-    assert artifact.archive_path() == "/repo/dist/tool-1.2.3-linux-x86_64.tar.gz"
+    assert artifact.archive_path() == "/repo/dist/tool-${TEST_DUMMY_VERSION}-linux-x86_64.tar.gz"
 }
 
 test "release artifact archive bytes and checksum are stable across runs" {
@@ -49,7 +49,7 @@ test "release artifact archive bytes and checksum are stable across runs" {
         let artifact = ReleaseArtifact {
             repository,
             product: "fixture-tool",
-            version: "1.2.3",
+            version: TEST_DUMMY_VERSION,
             platform: platform.clone(),
             staging_dir: stage,
             output_dir: output,
@@ -63,7 +63,7 @@ test "release artifact archive bytes and checksum are stable across runs" {
         let first_bytes = std.sys.Fs.read(first.archive_path)?
         assert first.sha256 == sha256_bytes_hex(first_bytes)
         let first_checksums = std.sys.Fs.read_text(first.checksum_file)?
-        assert checksum_entry(first_checksums, platform.archive_name("fixture-tool", "1.2.3")) == .Some(first.sha256.clone())
+        assert checksum_entry(first_checksums, platform.archive_name("fixture-tool", TEST_DUMMY_VERSION)) == .Some(first.sha256.clone())
 
         let second = artifact.package()?
         assert second.code == 0u8
@@ -71,6 +71,6 @@ test "release artifact archive bytes and checksum are stable across runs" {
         assert bytes_equal(first_bytes, std.sys.Fs.read(second.archive_path)?)
         let second_checksums = std.sys.Fs.read_text(second.checksum_file)?
         assert second_checksums.lines().len() == 1u64
-        assert checksum_entry(second_checksums, platform.archive_name("fixture-tool", "1.2.3")) == .Some(second.sha256)
+        assert checksum_entry(second_checksums, platform.archive_name("fixture-tool", TEST_DUMMY_VERSION)) == .Some(second.sha256)
     }
 }

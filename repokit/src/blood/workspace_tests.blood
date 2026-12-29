@@ -10,7 +10,7 @@ fn fixture_members() -> Vec<BloodMember> {
 fn write_fixture_manifest(root: str, member: BloodMember) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
     let dir = std.path.join(std.path.join(root, "src"), member.dir)
     std.sys.Fs.make_dir_all(dir)?
-    let text = "Package {\n    name: \"${member.package_name}\"\n    version: \"0.1.0\"\n    toolchain: \"0.1.0\"\n    deps: [\n        Dep { name: \"alpha\", source: .Git { url: \"https://example.invalid/alpha.git\", tag: \"v0.1.0\" } }\n    ]\n}\n"
+    let text = "Package {\n    name: \"${member.package_name}\"\n    version: \"${TEST_DUMMY_VERSION}\"\n    toolchain: \"${TEST_DUMMY_VERSION}\"\n    deps: [\n        Dep { name: \"alpha\", source: .Git { url: \"https://example.invalid/alpha.git\", tag: \"v${TEST_DUMMY_VERSION}\" } }\n    ]\n}\n"
     std.sys.write_text(std.path.join(dir, "package.blood"), text)?
     text
 }

@@ -4,7 +4,8 @@ namespace repokit
 
 test "blood_archive_root parses flat and nested archives" {
     assert blood_archive_root("blood\nblood-dev\n") == .Some("")
-    assert blood_archive_root("./blood-0.1.0/blood\n./blood-0.1.0/blood-dev\n") == .Some("blood-0.1.0")
+    let archive_root = "blood-${TEST_DUMMY_VERSION}"
+    assert blood_archive_root("./${archive_root}/blood\n./${archive_root}/blood-dev\n") == .Some(archive_root)
     assert blood_archive_root("README.md\n") is .None
 }
 

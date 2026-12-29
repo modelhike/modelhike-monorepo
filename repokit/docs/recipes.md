@@ -276,7 +276,7 @@ pub fn build_linux_artifacts(
     let toolchain = repokit.BloodToolchain {
         repository: repo.clone(),
         cache_root: cache_root.clone(),
-        version: "1.4.0",
+        version: "<pinned-blood-version>",
         log_prefix: "release",
     }
     let .Some(arm64_dir) = toolchain.ensure_cached(repokit.BloodToolchainTarget {
@@ -321,7 +321,7 @@ pub fn build_linux_artifacts(
 }
 ```
 
-The literal `1.4.0` is only an example; a real pipeline reads the version from the workspace `toolchain:` pin.
+`<pinned-blood-version>` is a placeholder for the version read from the workspace `toolchain:` pin.
 
 ## 9. Docs site scripts with forwarded flags
 

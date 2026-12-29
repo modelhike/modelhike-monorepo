@@ -7,33 +7,33 @@ fn container_fixture(verify: bool) -> LinuxContainerBuilder {
             output_dir: "/repo/dist",
             temp_dir: "/repo/.tmp",
             product: "example",
-            version: "1.2.3",
+            version: TEST_DUMMY_VERSION,
             snapshot_excludes: ["./.git", "./build cache", "./quote's"].to_vec(),
             workdir_in_container: "/workspace/tools",
             build_command: "blood run build --out /out",
             verify_args: "version",
-            verify_expected: "1.2.3",
+            verify_expected: TEST_DUMMY_VERSION,
             verify,
         },
     }
 }
 
 test "Linux container script quotes paths and includes snapshot exclusions" {
-    let script = container_fixture(false).render_script("example-1.2.3-linux-arm64.tar.gz")
+    let script = container_fixture(false).render_script("example-${TEST_DUMMY_VERSION}-linux-arm64.tar.gz")
     assert script.contains("--exclude='./.git'")
     assert script.contains("--exclude='./build cache'")
     assert script.contains("--exclude='./quote'\\''s'")
     assert script.contains("blood run build --out /out")
-    assert script.contains("test -f '/out/example-1.2.3-linux-arm64.tar.gz'")
+    assert script.contains("test -f '/out/example-${TEST_DUMMY_VERSION}-linux-arm64.tar.gz'")
     assert script.contains("mkdir -p /workspace/.git")
     assert !script.contains("artifact verification failed")
 }
 
 test "Linux container script adds optional archive verification" {
-    let script = container_fixture(true).render_script("example-1.2.3-linux-arm64.tar.gz")
-    assert script.contains("tar -xzf '/out/example-1.2.3-linux-arm64.tar.gz'")
+    let script = container_fixture(true).render_script("example-${TEST_DUMMY_VERSION}-linux-arm64.tar.gz")
+    assert script.contains("tar -xzf '/out/example-${TEST_DUMMY_VERSION}-linux-arm64.tar.gz'")
     assert script.contains("case \"$$verify_output\" in")
-    assert script.contains("*'1.2.3'*)")
+    assert script.contains("*'${TEST_DUMMY_VERSION}'*)")
 }
 
 test "Linux container target and runtime hold generic configuration" {

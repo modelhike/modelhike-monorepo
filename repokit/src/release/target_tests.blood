@@ -7,6 +7,6 @@ test "target platforms normalize common host names and archive formats" {
     assert TargetPlatform.for_host("MINGW64_NT-10.0", "x86_64") is .Some(platform) && platform.executable_name("tool") == "tool.exe"
     assert TargetPlatform.for_host("FreeBSD", "x86_64") is .None
     let windows = TargetPlatform.named("windows-x86_64", .Zip, ".exe")
-    assert windows.archive_name("tool", "1.2.3") == "tool-1.2.3-windows-x86_64.zip"
+    assert windows.archive_name("tool", TEST_DUMMY_VERSION) == "tool-${TEST_DUMMY_VERSION}-windows-x86_64.zip"
     assert ArchiveFormat.TarGz.extension() == "tar.gz"
 }
