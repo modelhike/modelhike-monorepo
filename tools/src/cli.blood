@@ -83,6 +83,11 @@ pub enum DevtoolsCommand {
         @cli.Command(long: "root", value_name: "path", last_wins: true)
         root: str = "..",
     },
+    @cli.Command(help: "Build fresh playground WASM and verify raw pg_run byte parity.")
+    WasmParity {
+        @cli.Command(long: "root", value_name: "path", last_wins: true)
+        root: str = "..",
+    },
     @cli.Command(help: "Run the focused test loop for one project.")
     Fast {
         @cli.Command(positional: true, value_name: "project")
@@ -323,6 +328,7 @@ fn dispatch_command(command: DevtoolsCommand) -> u8 needs { repokit.Tooling } fa
         .TestNoCache { root } => ModelHikeMonorepo.at(root).verify().test(true)?,
         .Gate { root } => ModelHikeMonorepo.at(root).verify().gate()?,
         .GateFull { root } => ModelHikeMonorepo.at(root).verify().full_gate()?,
+        .WasmParity { root } => ModelHikeMonorepo.at(root).verify().wasm_parity()?,
         .Fast { project, root } => {
             let .Some(project) = ModelHikeProject.parse(project) else {
                 std.sys.Stdio.eprintln("fast: unknown project")

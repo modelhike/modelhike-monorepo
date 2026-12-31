@@ -33,3 +33,52 @@ test "website-only affected selection reports website" {
     assert VerificationSuite.format_affected(affected) ==
         "packages=\nmarkdocs=false\ndocs=false\nwebsite=true\nhomebrew=false\ndevtools=false\nrepo=false\n"
 }
+
+test "verification gate runs uncached tooling tests after workspace checks" {
+    provide { std.sys.Env.Test } {
+        let suite = VerificationSuite { monorepo: ModelHikeMonorepo.at("/repo") }
+        let command = suite.tooling_test_command()
+        assert command.args == ["test"].to_vec()
+        assert command.env.get("BLOOD_NO_VERDICT_CACHE") == .Some("1")
+        assert command.cwd == "/repo"
+    }
+}
+
+test "wasm parity command arguments pin emitter filter and node verifier inputs" {
+    assert VerificationSuite.wasm_parity_emitter_args() == ["test", "src/wasm/blueprints_playground_tests.blood", "-k", "emit wasm parity expected outputs"].to_vec()
+    let node_args = VerificationSuite.wasm_parity_node_args("/repo/script.mjs", "/repo/modelhike_playground.wasm", "/tmp/parity")
+    assert node_args == ["/repo/script.mjs", "/repo/modelhike_playground.wasm", "/tmp/parity"].to_vec()
+}
+
+test "wasm parity cleanup removes the full generated tree" {
+    provide { std.sys.Host } {
+        let temp = std.test.TempDir.with_prefix("modelhike-parity-cleanup")?
+        defer std.test.TempDir.close_quiet(move temp)
+        let nested = std.path.join(temp.path(), "nested")
+        std.sys.Fs.make_dir_all(nested.clone())?
+        std.sys.write_text(std.path.join(nested, "expected.json"), "{}")?
+        cleanup_temp_dir(temp.path())
+        assert !std.sys.Fs.exists(temp.path())?
+    }
+}
+
+test "wasm parity spawn errors propagate and clean the generated tree" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.SystemStdio } {
+        let temp = std.test.TempDir.with_prefix("modelhike-parity-spawn-error")?
+        defer std.test.TempDir.close_quiet(move temp)
+        let workdir = temp.path()
+        std.sys.Fs.make_dir_all(workdir.clone())?
+        let command = repokit.Repository.at(workdir).command(
+            "missing parity process",
+            std.path.join(workdir, "missing-node"),
+        )
+        let completed = try {
+            let _ = run_with_temp_cleanup(workdir, move command)?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        assert !completed
+        assert !std.sys.Fs.exists(workdir)?
+    }
+}

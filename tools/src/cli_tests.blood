@@ -50,6 +50,14 @@ test "test no-cache flag parses into the typed test command" {
     }
 }
 
+test "wasm-parity parses into the typed command" {
+    let command = cli.parse<DevtoolsCommand>(["wasm-parity", "--root", ".."].to_vec())?
+    match command {
+        .WasmParity { root } => assert root == "..",
+        _ => assert false,
+    }
+}
+
 test "workspace passthrough resolves project aliases and directory names" {
     assert ModelHikeMonorepo.resolve_workspace_member("core") == .Some("modelhike")
     assert ModelHikeMonorepo.resolve_workspace_member("modelhike") == .Some("modelhike")

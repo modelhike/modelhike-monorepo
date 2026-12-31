@@ -76,8 +76,9 @@ Every repository command is available from the root `justfile`; run `just` or `j
 | `just lint` | Workspace lint gate. |
 | `just test` | Workspace tests using Blood's verdict cache. |
 | `just test-no-cache` | Workspace tests with `BLOOD_NO_VERDICT_CACHE=1`. |
-| `just gate` | `check`, `lint`, and `test-no-cache` in sequence. |
-| `just gate-full` | Core gate plus website check, CLI build, MarkDocs build, generated-app builds, and browser/playground smokes. |
+| `just gate` | `check`, `lint`, and `test-no-cache` in sequence, followed by uncached `repokit`/`tools` tests. |
+| `just gate-full` | Core gate plus fresh native-vs-WASM parity, website check, CLI build, MarkDocs build, generated-app builds, and browser/playground smokes. |
+| `just wasm-parity` | Build fresh playground WASM, emit native expected outputs, and compare raw `pg_run` bytes, five invalid-UTF-8 cases, exact-capacity output, and truncation protocol. |
 | `just fast <target>` | Focused loop for `regex`, `core`, `blueprints`, `cli`, `markdocs`, `docs`, `website`, or `homebrew`. |
 | `just fast-markdocs` | Run the MarkDocs site's focused check. |
 | `just fast-website` | Validate the marketing site's required pages, local HTML/CSS/manifest/script references, and sitemap targets. |
@@ -118,6 +119,7 @@ The `devtools` CLI is defined by `DevtoolsCommand` in `tools/src/cli.blood` usin
   `--root` takes precedence over positional `root`, which defaults to `..`.
 - **Workspace passthrough:** `devtools workspace [root] [--root PATH] [--in <project>] <blood args...>`. A positional `root` is recognized only when it is path-like (`.`, `..`, `./...`, `../...`, `/...`); `--root` overrides it. `--in` accepts project IDs, aliases, or directory names (`core`/`modelhike` -> `modelhike`, `modelhike_blueprints` -> `modelhike-blueprints`, etc.). Missing Blood arguments return `64`. `workspace --help` shows `devtools` help, while `workspace check --help` forwards `--help` to `blood check`.
 - **MarkDocs passthrough:** `devtools markdocs [script] [--root PATH] [extra flags...]`. Scripts include `check` (default), `install`, `build`, `dev`, `preview`, `smoke`, `smoke:model`, `smoke:lab`, `smoke:ui`, `smoke:playground`, `verify`, and `publish`; both colon and hyphen smoke aliases parse. Extra flags such as `--build-apps` are forwarded without requiring `--`. `markdocs --help` shows `devtools` help, while `markdocs smoke --help` forwards to the script.
+- **WASM parity:** `devtools wasm-parity [--root PATH]` builds a fresh `modelhike_playground.wasm`, runs the `MH_WASM_PARITY_DIR` native emitter test, and invokes `node src/modelhike-blueprints/tools/verify_wasm_parity.mjs` to compare raw `pg_run` bytes, verify five invalid-UTF-8 replacement cases and exact-capacity output, and check the high-bit truncation protocol. It exits non-zero on any mismatch.
 - **Website scripts:** `devtools website [script] [--root PATH] [extra...]`. Scripts include `check` (default) and `serve` (alias `preview`); `serve` runs a local static server from `web/website` on port `4000` by default and accepts an optional port as its first extra argument.
 - **Project discovery:** `devtools projects` prints a TSV table with header `id\tkind\tpath\tdeps` in topological order.
 - **Affected selection:** `devtools select` prints:
@@ -144,8 +146,8 @@ The `devtools` CLI is defined by `DevtoolsCommand` in `tools/src/cli.blood` usin
 |---|---|---|
 | Fast loops | `just fast-core`, `just fast-blueprints`, `just fast-cli`, `just fast-regex`, `just fast-markdocs`, `just fast-website` | Focused package/site checks (`fast` also accepts `markdocs`, `docs`, `website`, and `homebrew`) |
 | Pre-commit loop | `just medium` | Tests packages affected by current Git changes; MarkDocs and website checks when those sites change |
-| Core gate | `just gate` | Workspace `check`, `lint`, and uncached tests in sequence |
-| Release-quality gate | `just gate-full` | Core gate plus website check, CLI build, MarkDocs build (`MarkDocsSite.full_verify`), generated React/NestJS builds, and parallel model-guide, lab, Chromium UI, and standalone playground smokes |
+| Core gate | `just gate` | Workspace `check`, `lint`, and uncached tests in sequence, then uncached root tooling workspace tests |
+| Release-quality gate | `just gate-full` | Core gate plus fresh native-vs-WASM parity, website check, CLI build, MarkDocs build (`MarkDocsSite.full_verify`), generated React/NestJS builds, and parallel model-guide, lab, Chromium UI, and standalone playground smokes |
 
 Child steps use inherited stdio for sequential commands. Parallel smokes capture and replay output in declaration order so terminal output is deterministic. `just test-project <project>` runs a project's full test/check target; `just fast <project>` runs its focused inner loop.
 

@@ -118,18 +118,75 @@ pub fn VerificationSuite.medium(suite: VerificationSuite) -> u8 needs { repokit.
     0u8
 }
 
+pub fn VerificationSuite.tooling_test_command(suite: VerificationSuite) -> repokit.Command needs { std.sys.Env } {
+    suite.monorepo.repository().blood("tooling workspace tests").with_args(["test"]).env_var("BLOOD_NO_VERDICT_CACHE", "1")
+}
+
+pub fn VerificationSuite.wasm_parity_emitter_args() -> Vec<str> {
+    ["test", "src/wasm/blueprints_playground_tests.blood", "-k", "emit wasm parity expected outputs"].to_vec()
+}
+
+pub fn VerificationSuite.wasm_parity_node_args(script_path: str, wasm_path: str, parity_dir: str) -> Vec<str> {
+    [script_path.clone(), wasm_path.clone(), parity_dir.clone()].to_vec()
+}
+
+priv fn cleanup_temp_dir(path: str) needs { std.sys.Fs } {
+    let _ = try {
+        std.sys.Fs.remove_tree(path)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+priv fn run_with_temp_cleanup(path: str, move command: repokit.Command) -> u8 needs { std.sys.Fs, repokit.ProcessStdioEnv } fails { std.sys.IoError } {
+    errdefer { cleanup_temp_dir(path.clone()) }
+    let code = command.run()?
+    cleanup_temp_dir(path)
+    code
+}
+
 pub fn VerificationSuite.gate(suite: VerificationSuite) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
     let workspace = suite.monorepo.workspace
-    workspace.plan()
+    let code = workspace.plan()
         .then(workspace.check())
         .then(workspace.lint())
         .then(workspace.test(true))
         .run()?
+    if code != 0u8 { return code }
+    suite.tooling_test_command().run()?
+}
+
+pub fn VerificationSuite.wasm_parity(suite: VerificationSuite) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
+    let build = suite.monorepo.release().build_playground_wasm()?
+    if build != 0u8 { return build }
+    let resolved = suite.monorepo.repository().resolve()?
+    let temp = std.path.join(repokit.temp_dir(), "modelhike-wasm-parity-${std.sys.Process.pid()}")
+    cleanup_temp_dir(temp)
+    errdefer { cleanup_temp_dir(temp.clone()) }
+    std.sys.Fs.make_dir_all(temp)?
+    let workspace = suite.monorepo.workspace
+    let emitter = workspace.blood("emit wasm parity expected outputs", "modelhike-blueprints")
+        .with_args(VerificationSuite.wasm_parity_emitter_args())
+        .env_var("MH_WASM_PARITY_DIR", temp.clone())
+        .env_var("BLOOD_NO_VERDICT_CACHE", "1")
+    let emit_code = workspace.run(emitter)?
+    if emit_code != 0u8 {
+        cleanup_temp_dir(temp)
+        return emit_code
+    }
+    let wasm_path = resolved.path("src/modelhike-blueprints/modelhike_playground.wasm")
+    let script_path = resolved.path("src/modelhike-blueprints/tools/verify_wasm_parity.mjs")
+    let node_args = VerificationSuite.wasm_parity_node_args(script_path, wasm_path, temp.clone())
+    let node_command = resolved.command("verify raw WASM parity", "node").with_args(node_args)
+    run_with_temp_cleanup(temp, move node_command)?
 }
 
 pub fn VerificationSuite.full_gate(suite: VerificationSuite) -> u8 needs { repokit.Tooling } fails { std.sys.IoError, std.Malformed } {
     let core = suite.gate()?
     if core != 0u8 { return core }
+    let parity = suite.wasm_parity()?
+    if parity != 0u8 { return parity }
     let website = suite.monorepo.website().check()?
     if website != 0u8 { return website }
     let cli = suite.monorepo.release().build_cli(false)?

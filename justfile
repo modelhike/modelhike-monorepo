@@ -75,6 +75,10 @@ gate:
 gate-full:
     {{devtools}} gate-full
 
+# Build fresh playground WASM and verify raw pg_run byte parity.
+wasm-parity:
+    {{devtools}} wasm-parity
+
 # Focused loop for regex, core, blueprints, cli, markdocs, docs, website, or homebrew.
 fast target:
     {{devtools}} fast {{target}}
