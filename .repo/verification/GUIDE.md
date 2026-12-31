@@ -138,7 +138,7 @@ explicitly from repository history:
 4. Restore candidate regressions. For confirmed bugs, add a targeted test for
    the intended behavior and keep the correction separately reviewable from
    harness or cleanup changes.
-5. Record the intentional difference and evidence in `verification/REPORT.md`.
+5. Record the intentional difference and evidence in `.repo/verification/REPORT.md`.
 
 ## Simplicity review checklist
 
