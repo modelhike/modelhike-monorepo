@@ -47,7 +47,7 @@ All repository workflows are exposed by the root `justfile`; `just --list` print
 | Projects | `just projects` |
 | Overlay | `just workspace *args`, `just overlay <action>`, `just overlay-on`, `just overlay-off`, `just overlay-restore`, `just overlay-status` |
 | Playground WASM overlay | `just wasm-dev <action>`, `just wasm-dev-on`, `just wasm-dev-off`, `just wasm-dev-status` |
-| Core verification | `just check`, `just lint`, `just test`, `just test-no-cache`, `just gate`, `just gate-full` |
+| Core verification | `just check`, `just lint`, `just test`, `just test-no-cache`, `just gate`, `just gate-full`, `just wasm-parity` |
 | Focused loops | `just fast <project>`, `just fast core`, `just fast blueprints`, `just fast cli`, `just fast regex`, `just fast markdocs`, `just fast-markdocs`, `just fast-website`, `just fast-core`, `just fast-blueprints`, `just fast-cli`, `just fast-regex`, `just test-project <project>` |
 | Selection | `just select`, `just medium` |
 | Generation | `just regen dsl`, `just regen blueprints`, `just regen playground`, `just regen version`, `just regen all`, `just build-playground-wasm` |
@@ -69,7 +69,7 @@ Read the package-local `AGENTS.md` before editing a package:
 
 Package-local generated assets are contractual:
 
-- `src/modelhike/src/embedding/*` and `src/modelhike/src/fixtures/verify_embedded*.blood` come from `src/modelhike/dsl/*.dsl.md` and `src/modelhike/src/fixtures/verify/` through `blood run modelhike.embedding.main`.
+- `src/modelhike/src/embedding/*` (including generated `verify_embedded*.blood`) comes from `src/modelhike/dsl/*.dsl.md` and `src/modelhike/tests/fixtures/verify/` through `blood run modelhike.embedding.main`.
 - `src/modelhike-blueprints/src/embedded/*` and `src/modelhike-blueprints/src/official_finder.blood` come from `src/modelhike-blueprints/resources/blueprints/` through `blood run modelhike_blueprints.embedding.main`.
 - `src/modelhike-cli/src/cli/package_version.blood` comes from `src/modelhike-cli/package.blood` through `blood run modelhike_cli.versioning.main`. CLI build and release commands run this generator automatically.
 - `src/modelhike-cli/src/wasm_playground/*embedded*.blood` comes from the `modelhike-blueprints/src/wasm/web` assets, `modelhike` verification fixtures, and the built full-playground WASM artifact (`modelhike_blueprints.blueprints_playground`) through `blood run modelhike_cli.embedding.main` with `MODELHIKE_PLAYGROUND_WASM` set.
@@ -87,6 +87,8 @@ just test-no-cache
 # or all three:
 just gate
 ```
+
+Package tests follow the repository test layout: unit tests stay co-located with their implementation files (`src/**/*_tests.blood`), while integration tests and all fixtures live under `src/modelhike/tests/` and `src/modelhike/tests/fixtures/`. Blood treats every `*/tests/*` file as test-only, so never place library APIs there. See `verification/GUIDE.md` for gate commands, baseline selection, fixture additions, failure reproduction, and the simplicity review checklist; `verification/REPORT.md` records the latest verification evidence and intentional corrections.
 
 Use tiered loops during development: `just fast-core`, `just fast-blueprints`, `just fast-cli`, `just fast-regex`, `just fast-markdocs`, or `just fast-website` for focused inner loops, and `just medium` for packages/markdocs/docs/website affected by current Git changes. `just gate` remains the core pre-release gate because it disables verdict caching for tests. `just gate-full` additionally checks the website, builds the CLI, and runs markdocs, browser, and generated-application smokes; reserve it for release-quality verification. `just medium` prints a reminder to run `just test-homebrew` when the Homebrew tap changes; it never installs a formula implicitly.
 
