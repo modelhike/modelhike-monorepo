@@ -96,6 +96,19 @@ Use package-local gates for package-focused changes. If a package's `package.loc
 
 The playground WASM embedded in `modelhike-cli` is about 5 MB and dominates CLI compile cost. For CLI-focused development, `just wasm-dev-on` replaces only that embedded WASM module with a small stub while keeping byte-identical backups and compatible generated tests; use `--wasm` or `MODELHIKE_WASM` when running the playground. `just regen playground` refreshes the real backup and reapplies the stub when the overlay is active. The equivalent `just wasm-dev on|off|restore|status` and `just overlay on|off|restore|status` commands accept optional roots. Always run `just wasm-dev-off` before release packaging or committing generated playground files; release packaging refuses to run while the overlay is active.
 
+## Commit message convention
+
+Feature commits use a plain imperative subject with no prefix (for example `add WASM parity verification command`). All other commits use a Conventional Commits prefix — `<type>: <imperative summary>` (for example `fix: preserve artifact permissions when publishing`). Commit bodies depend on the type:
+
+- Feature commits and `fix`, `refactor`, and `test` commits carry a three-section body:
+  - `Why:` — the problem, defect, or motivation in one or two sentences or bullets. This is the context that is lost without a PR record; do not restate the diff here.
+  - `What:` — the behavior or structure the commit introduces, as a few bullets.
+  - `Verified:` — the exact commands or focused tests actually run and their results (test counts, gate names). State meaningful gaps rather than implying broader coverage than was exercised.
+- `docs:` commits omit the `Verified:` section because documentation needs no executable evidence; keep `Why:` and `What:` brief, or use a subject-only commit for trivial edits.
+- `chore:` commits — mechanical regeneration, version bumps, submodule pointer updates — stay subject-only.
+
+Write bodies for a reader of `git log` without PR context; keep each section to a few bullets rather than long prose. Do not add tool or agent attribution trailers unless explicitly asked.
+
 ## Documentation site
 
 `web/website-docs-markdoc/` is the dedicated Markdoc, SolidJS, and Bun documentation site, linked into the monorepo as a Git submodule. Cross-package guides live in `web/website-docs-markdoc/content/`. Reference routes render canonical Markdown directly from the package submodules under `src/`, so update reference material in the owning package.
